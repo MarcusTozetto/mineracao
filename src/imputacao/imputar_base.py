@@ -51,7 +51,8 @@ df = df.reset_index(drop=True)
 mascara = df[COLUNAS].isna().to_numpy()
 print(f"Partidas a imputar: {mascara.any(axis=1).sum()} | células: {mascara.sum()}")
 
-# mesmos parâmetros do MICE avaliado no k-fold
+# mesmos parâmetros do MICE avaliado na validação temporal
+# (a temporada de validação escolheu max_iter=5 em todos os folds)
 imputador = IterativeImputer(
     random_state=17,
     max_iter=5,

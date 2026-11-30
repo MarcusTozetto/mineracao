@@ -17,7 +17,7 @@ ETAPAS = {
         "src.preprocessamento.02_validar_dados",
         "src.preprocessamento.03_analisar_ausentes",
     ],
-    # comparação dos métodos de imputação com validação cruzada (k-fold)
+    # comparação dos métodos de imputação: validação temporal (10 folds) e ausência MNAR
     "imputacao": [
         "src.imputacao.experimento_mice",
         "src.imputacao.experimento_knn",

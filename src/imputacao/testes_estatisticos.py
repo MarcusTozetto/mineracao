@@ -1,7 +1,9 @@
 """Testes estatísticos da comparação de imputação.
 
-Unidade de comparação (bloco): uma variável em um fold. Com 14 variáveis e
-10 folds são 140 blocos pareados por método e percentual. Comparar só o erro
+Unidade de comparação (bloco): uma variável em um fold. Os folds são
+temporais (cada fold testa uma temporada, de 2015/16 a 2024/25) e a ausência
+é MNAR (ver src/imputacao/protocolo.py). Com 14 variáveis e 10 folds são 140
+blocos pareados por método e percentual. Comparar só o erro
 geral de cada fold daria 10 pares; com 5 folds seriam 5, e o menor p possível
 do Wilcoxon bicaudal seria 0,0625 (nenhuma diferença seria significativa).
 
@@ -25,10 +27,10 @@ Os resultados saem para α = 0,05 e α = 0,01, com tamanho de efeito:
     r_rb       correlação rank-bisserial (-1 a 1): magnitude da diferença,
                independente do tamanho da amostra (|r| >= 0,5 é grande)
 
-Limitação: blocos do mesmo fold usam os mesmos dados, então não são
-totalmente independentes, e os p-valores tendem a ser otimistas. Por isso
-os tamanhos de efeito devem ser lidos junto com os p-valores. A solução
-completa é repetir a validação cruzada (por exemplo, 5 x 10 folds).
+Limitação: blocos do mesmo fold usam os mesmos dados, e os folds temporais
+compartilham boa parte do treino (a janela só cresce), então os blocos não são
+totalmente independentes e os p-valores tendem a ser otimistas. Por isso os
+tamanhos de efeito devem ser lidos junto com os p-valores.
 
 Entrada: results/imputacao/resultados_<metodo>_kfold.csv
 Saídas:  results/imputacao/friedman_kfold.csv

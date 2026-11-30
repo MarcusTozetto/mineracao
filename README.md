@@ -9,7 +9,10 @@ O pipeline tem três etapas:
 
 1. **Pré-processamento** — junta os arquivos do Football-Data, valida e limpa a base.
 2. **Imputação** — compara MICE, KNN, MissForest e GAIN (com a mediana como
-   linha de base), com validação cruzada (k-fold) e teste de Wilcoxon, e aplica
+   linha de base) com validação temporal (treino nas temporadas passadas,
+   validação na seguinte, teste na próxima; 10 folds testando 2015/16 a
+   2024/25), ausência MNAR (valores altos somem mais) e testes de Friedman e
+   Wilcoxon, e aplica
    o vencedor (MICE) à base, gerando `data/processed/futebol_imputado.csv`.
 3. **Atributos** — recorta o período com odds (a partir de 2005/06), unifica as
    colunas de odds e constrói os atributos usados na detecção.
