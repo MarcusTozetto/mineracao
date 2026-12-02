@@ -38,7 +38,9 @@ ETAPAS = {
         "src.atributos.base_completa",
     ],
     # detecção de anomalias — os módulos entram aqui conforme forem criados
-    "deteccao": [],
+    "deteccao": [
+        "src.deteccao.gerar_cenarios",   # rótulo das investigadas e cenários 1:1 a 1:4
+    ],
 }
 
 TUDO = ["preprocessar", "imputacao", "atributos", "deteccao"]

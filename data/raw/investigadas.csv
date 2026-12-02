@@ -1,0 +1,29 @@
+Div,Season,Date,HomeTeam,AwayTeam
+I1,2009_10,2010-03-28,Chievo,Parma
+I1,2010_11,2011-01-23,Bologna,Lazio
+I1,2010_11,2011-01-30,Brescia,Chievo
+I1,2010_11,2011-01-30,Napoli,Sampdoria
+I1,2010_11,2011-02-01,Milan,Lazio
+I1,2010_11,2011-02-02,Chievo,Napoli
+I1,2010_11,2011-02-06,Brescia,Bari
+I1,2010_11,2011-02-13,Cagliari,Chievo
+I1,2010_11,2011-02-20,Chievo,Milan
+I1,2010_11,2011-02-27,Brescia,Lecce
+I1,2010_11,2011-03-13,Milan,Bari
+I1,2010_11,2011-04-23,Bari,Sampdoria
+I1,2010_11,2011-05-02,Lazio,Juventus
+I1,2010_11,2011-05-07,Palermo,Bari
+I1,2010_11,2011-05-08,Udinese,Lazio
+I1,2010_11,2011-05-14,Milan,Cagliari
+I1,2010_11,2011-05-22,Lecce,Lazio
+I1,2012_13,2013-04-14,Palermo,Bologna
+I1,2012_13,2013-04-28,Palermo,Inter
+I1,2012_13,2013-05-05,Parma,Atalanta
+SP1,2006_07,2007-06-17,Ath Bilbao,Levante
+SP1,2010_11,2011-05-21,Levante,Zaragoza
+SP1,2012_13,2013-04-13,Levante,La Coruna
+SP1,2013_14,2014-05-11,Betis,Valladolid
+SP1,2013_14,2014-05-18,Osasuna,Betis
+SP1,2018_19,2019-05-18,Getafe,Villarreal
+SP1,2018_19,2019-05-18,Valladolid,Valencia
+SP2,2017_18,2018-05-27,Huesca,Gimnastic
