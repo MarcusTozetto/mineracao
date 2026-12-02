@@ -37,9 +37,10 @@ ETAPAS = {
         "src.atributos.matriz",
         "src.atributos.base_completa",
     ],
-    # detecção de anomalias — os módulos entram aqui conforme forem criados
+    # detecção de anomalias
     "deteccao": [
         "src.deteccao.gerar_cenarios",   # rótulo das investigadas e cenários 1:1 a 1:4
+        "src.deteccao.executar",         # LOF, OCSVM e IF + métricas e testes estatísticos
     ],
 }
 

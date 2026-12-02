@@ -1,103 +1,97 @@
 # src/deteccao — detecção de anomalias
 
-Etapa final do pipeline: dar a cada partida um **score de anomalia entre 0 e 1**
-com Isolation Forest, LOF e One-Class SVM. Score alto = partida fora do padrão
-(não é acusação de manipulação).
+Este pipeline compara **LOF**, **One-Class SVM** e **Isolation Forest** em 4 cenários (proporção de investigadas para normais no teste de 1:1, 1:2, 1:3 e 1:4). Todos os modelos usam os hiperparâmetros padrão e o mesmo pré-processamento.
 
-## Como chegar até aqui
+## Como rodar (na raiz do repositório)
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-python main.py preprocessar imputacao atributos   # gera a matriz (ou só "atributos",
-                                                 # se data/processed já tiver a base imputada)
+
+# 1) cenários + modelos, de uma vez (precisa da base completa: python main.py atributos)
+python main.py deteccao
+
+# 2) só os modelos, com os cenários já gerados
+python -m src.deteccao.executar
+python -m src.deteccao.executar --sem-sensibilidade            # mais rápido
+python -m src.deteccao.executar --modelos LOF IF --cenarios 1_1 1_2
+
+# testar o pipeline com dados sintéticos
+python -m src.deteccao.gerar_dados_teste --saida dados_sinteticos
+python -m src.deteccao.executar --dados dados_sinteticos --saida resultados_teste
 ```
 
-## Entrada: `data/processed/futebol_matriz.csv`
+Os cenários são gerados por `gerar_cenarios.py` a partir de
+`data/raw/investigadas.csv` (28 partidas investigadas) e ficam em
+`data/processed/cenarios/`: `treino1.csv … treino4.csv` e `teste_1_1.csv … teste_1_4.csv`.
+No teste, a coluna `investigada` vale 1 para as investigadas e 0 para as normais,
+sorteadas da mesma liga e temporada. Os resultados vão para `results/deteccao/`.
 
-107.604 partidas (2005/06 a 2024/25, 22 ligas), **sem valores vazios**.
+## Estrutura
 
-| Colunas | Uso |
-|---|---|
-| `Div`, `Season`, `Date`, `HomeTeam`, `AwayTeam`, `FTHG`, `FTAG`, `FTR` | identificação — **não entram no modelo** |
-| `imputado`, `sem_odds_gols` | controle — **não entram no modelo** (servem para conferir se o detector não está apontando partidas só por terem dado imputado) |
-| `z_*` (12 colunas) | **os atributos do modelo** |
+- `gerar_cenarios.py`: rótulo das investigadas e bases de treino/teste de cada cenário
+- `config_deteccao.py`: caminhos, cenários, hiperparâmetros, valores de k e grades de sensibilidade
+- `dados.py`: leitura, filtro de features, Yeo-Johnson e PCA, sempre ajustados só no treino
+- `modelos.py`: LOF, OCSVM e IF com a mesma interface (score maior significa partida mais anômala)
+- `metricas.py`: precision@k, recall@k, AUC-ROC, average precision e correção de Holm
+- `mann_whitney.py`: Mann-Whitney, KS, IC da AUC, delta de Cliff e permutação, por modelo e cenário
+- `wilcoxon_modelos.py`: Friedman, Wilcoxon par a par e bootstrap pareado entre modelos
+- `sensibilidade.py`: análise one-at-a-time dos hiperparâmetros
+- `graficos.py`: gráficos de score (estilo do grafico.py), curvas ROC, AUC com IC e sensibilidade
+- `executar.py`: executa tudo
+- `gerar_dados_teste.py`: bases sintéticas para testar o pipeline
 
-Os 12 atributos já estão normalizados (z-score dentro de cada liga e temporada:
-média 0, desvio 1). Todos medem **desvio em relação ao esperado**:
+## Saídas (`results/deteccao/`)
 
-| Atributo | O que mede |
-|---|---|
-| `z_surpresa_resultado` | o resultado contrariou as odds? (−ln da probabilidade do resultado ocorrido) |
-| `z_surpresa_gols` | o mesmo para o mercado de mais/menos de 2,5 gols |
-| `z_desvio_gols` | gols reais − gols esperados pelo mercado |
-| `z_dispersao_odds` | o quanto as casas de apostas discordavam sobre o resultado ocorrido |
-| `z_margem_1x2` | margem da casa (incerteza do mercado) |
-| `z_desencontro_dominio` | domínio em campo (finalizações no alvo) − domínio esperado pelas odds |
-| `z_conversao` | gols / finalizações no alvo |
-| `z_prop_gols_2t` | fração dos gols no 2º tempo |
-| `z_perda_vantagem` | saldo perdido no 2º tempo por quem vencia no intervalo |
-| `z_total_faltas` | faltas |
-| `z_indice_disciplina` | amarelos + 2,5 × vermelhos |
-| `z_dif_cartoes` | desequilíbrio de cartões entre as equipes |
+**Métricas para o artigo**
+- `metricas.csv`: uma linha por modelo e cenário, com AUC-ROC, AP, precision@k, recall@k, desempenho no limiar e tempos de ajuste, pontuação e total (mediana de N execuções)
+- `metricas_formato_longo.csv`: as mesmas métricas no formato modelo, cenário, métrica, valor
+- `metricas_media_cenarios.csv`: média e desvio de cada métrica entre os cenários
 
-```python
-import pandas as pd
-from src.config import DADOS_PROCESSADOS
+**Separação investigadas × normais**
+- `mann_whitney.csv`: U, p unilateral e bilateral, p ajustado por Holm, KS, AUC com IC 95%, delta de Cliff e p de permutação
 
-matriz = pd.read_csv(DADOS_PROCESSADOS / "futebol_matriz.csv")
-X = matriz.filter(like="z_")          # 107604 x 12
-```
+**Comparação entre modelos**
+- `friedman.csv`: teste global por métrica, com o posto médio de cada modelo
+- `wilcoxon.csv`: Wilcoxon pareado por cenário para cada métrica e par de modelos, com Holm
+- `bootstrap_pareado.csv`: diferença entre modelos dentro de cada cenário, com IC 95% e p
 
-Todos os demais atributos (probabilidades, favoritismo, forma dos times, reta
-final, odds de fechamento…) estão em `data/processed/futebol_atributos.csv`,
-com as mesmas colunas de identificação, para **interpretar** as partidas
-apontadas.
+**Sensibilidade**
+- `sensibilidade.csv`: cada valor de hiperparâmetro em cada cenário, com todas as métricas
+- `sensibilidade_resumo.csv`: mínimo, máximo, amplitude e valor no padrão
+- `sensibilidade_importancia.csv`: amplitude média entre cenários, para ver qual hiperparâmetro mais influencia o resultado
 
-## Decisões já tomadas — por favor mantenha
+**Outros**
+- `scores/teste_<MODELO>_<CENARIO>.csv`: score de cada partida
+- `graficos/scores/`: 12 gráficos, um por modelo e cenário
+- `graficos/comparacao/`: `curvas_roc.png` e `auc_ic95.png`
+- `graficos/sensibilidade/`: um gráfico por hiperparâmetro
+- `config_execucao.json`: versões das bibliotecas, hiperparâmetros, features e PCA de cada cenário, para garantir a reprodutibilidade
 
-- **Não colocar atributos de contexto no modelo** (probabilidades, `forca_mercado`,
-  forma, `reta_final`, diferença de finalizações). O detector aponta o que é raro;
-  um jogo entre um gigante e um pequeno é raro mas não é estranho. Testamos: com
-  eles, o topo do ranking virou "jogos desequilibrados". Use-os só para explicar
-  e analisar os resultados.
-- **Não usar atributos binários (0/1)**: o Isolation Forest isola um evento raro
-  de 0/1 em poucos cortes e ele domina o ranking (aconteceu com "virada").
-- **Não reescalar a matriz** — já está em z-score por liga/temporada. LOF e
-  One-Class SVM dependem da escala; o Isolation Forest não.
+## Hiperparâmetros padrão
 
-## O que falta fazer
+O protocolo segue o ADBench (Han et al., 2022), que avalia os detectores com os padrões do PyOD e do scikit-learn.
 
-1. **Três detectores**, cada um num script desta pasta:
-   - `isolation_forest.py` — ex.: `IsolationForest(n_estimators=300, random_state=42)`
-   - `lof.py` — `LocalOutlierFactor(novelty=False)`; com 107 mil linhas, testar
-     `n_neighbors` (ex.: 20, 50) e usar `n_jobs=-1`
-   - `ocsvm.py` — `OneClassSVM` com kernel RBF é O(n²): treinar numa amostra
-     (ex.: 10–20 mil partidas) ou usar `SGDOneClassSVM` com `Nystroem`
-   - Fixar `random_state=42` em tudo.
-2. **Score de 0 a 1 por método**: converter o score bruto em percentil
-   (`rank(pct=True)`), para os três ficarem na mesma escala.
-3. **Score combinado**: média dos três percentis (e reportar a concordância
-   entre os métodos — ex.: correlação de Spearman e sobreposição do top 1%).
-4. **Saída**: `data/processed/futebol_scores.csv` com as colunas de identificação
-   + `score_if`, `score_lof`, `score_ocsvm`, `score_final`; e um resumo em
-   `results/deteccao/` (top 100 partidas com os atributos que mais pesaram).
-5. **Registrar os scripts** na lista `"deteccao"` do `main.py`
-   (`python main.py deteccao` deve rodar tudo).
-6. **Conferências mínimas**:
-   - o top não deve ter proporção de `imputado` muito maior que a base (~2%);
-   - distribuição do top por liga e temporada (nenhuma liga deve dominar sem motivo);
-   - quais atributos têm |z| maior no top 200.
+- **LOF**: `n_neighbors = 20`, distância euclidiana. Breunig et al. (2000) recomendam MinPts ≥ 10.
+- **OCSVM**: kernel RBF, `nu = 0.5`, `gamma = 'scale'` (Schölkopf et al., 2001).
+- **IF**: `n_estimators = 100`, `max_samples = 256`, `max_features = 1.0`. Liu, Ting & Zhou (2008) mostram que t = 100 e ψ = 256 bastam.
 
-## Referência do teste feito com Isolation Forest (12 atributos)
+## Observações metodológicas importantes
 
-No top 200: surpresa do resultado média 2,06 (base 1,01); atributos que mais
-pesam: `z_dispersao_odds`, `z_surpresa_resultado`, `z_surpresa_gols`,
-`z_desencontro_dominio`. Exemplos no topo: Man City 0×0 Huddersfield (2017/18,
-City favorito com 88%), Hamburg 1×5 Sandhausen (2019/20).
+1. **O Wilcoxon com 4 cenários não chega a 5% de significância.** Com n = 4, o menor p bilateral exato possível é 2/2⁴ = 0,125, mesmo que um modelo vença em todos os cenários. A coluna `p_minimo_possivel` mostra isso. Por isso o pipeline também roda:
+   - o **Friedman**, que com 3 modelos e 4 cenários consegue chegar a p ≈ 0,018;
+   - o **bootstrap pareado dentro de cada cenário**, que reamostra as partidas do teste e compara os modelos na mesma reamostra. É ele que permite afirmar diferença em um cenário específico.
+2. **A sensibilidade usa os rótulos do teste só para descrever o comportamento dos modelos.** Escolher o melhor valor da grade e reportá-lo como resultado seria tuning no teste.
+3. **Precision@k depende da proporção de investigadas** (50%, 33%, 25% e 20%). Compare com a coluna `taxa_base` e use AUC-ROC ou AP para comparar cenários entre si.
+4. **precision@28 é igual a recall@28**, porque k = 28 é o número de investigadas (é a R-precision).
+5. **Tempo:** com `N_JOBS = 1` a comparação é justa, porque o OCSVM é single-thread. O tempo reportado é a mediana de `N_REPETICOES_TEMPO` execuções.
 
-## Depois da detecção (validação, sem rótulos)
+## Referências
 
-Casos de manipulação documentados, anomalias sintéticas injetadas e busca de
-notícias para as partidas de maior score. A base recebe o rótulo
-2 = manipulação confirmada, 1 = suspeita documentada, NaN = sem informação.
+- Breunig, M. M. et al. (2000). LOF: identifying density-based local outliers. *SIGMOD*.
+- Schölkopf, B. et al. (2001). Estimating the support of a high-dimensional distribution. *Neural Computation*, 13(7).
+- Liu, F. T., Ting, K. M., Zhou, Z.-H. (2008). Isolation Forest. *ICDM*.
+- Zhao, Y., Nasrullah, Z., Li, Z. (2019). PyOD: a Python toolbox for scalable outlier detection. *JMLR*, 20.
+- Han, S. et al. (2022). ADBench: anomaly detection benchmark. *NeurIPS Datasets and Benchmarks*.
+- Demšar, J. (2006). Statistical comparisons of classifiers over multiple data sets. *JMLR*, 7.
+- Holm, S. (1979). A simple sequentially rejective multiple test procedure. *Scandinavian Journal of Statistics*, 6.
+- Romano, J. et al. (2006). Appropriate statistics for ordinal level data (limiares do delta de Cliff). *Annual Meeting of the Florida Association of Institutional Research*.
