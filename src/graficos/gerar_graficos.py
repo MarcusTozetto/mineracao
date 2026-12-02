@@ -10,6 +10,7 @@ Gráficos (PNG para os slides e PDF para o LaTeX), salvos em results/figures:
   7. tabela_metricas          AUC, AP, precision@k e recall@k (média ± dp) em CSV e LaTeX
   8. fig_validacao_temporal   treino, validação e teste de cada fold da imputação
   9. fig_ranking_<cen>_r<r>   partidas ordenadas pelo score de cada detector em um teste
+ 10. tabela_imputacao         MAE (média ± dp nos folds) de cada método de imputação, em CSV e LaTeX
 
 Uso:
   python main.py graficos
@@ -363,6 +364,48 @@ def grafico_ranking(saida, dir_det, cenario, repeticao):
     salvar(fig, saida, f"fig_ranking_{cenario}_r{repeticao}")
 
 
+# ------------------------------------------------------------------ 10. tabela de imputação
+def tabela_imputacao(saida):
+    linhas = []
+    for arquivo, nome in [("mice", "MICE"), ("missforest", "MissForest"), ("knn", "KNN"),
+                          ("gain", "GAIN"), ("mediana", "Mediana")]:
+        caminho = RESULTADOS_IMPUTACAO / f"resultados_{arquivo}_kfold.csv"
+        if not caminho.exists():
+            continue
+        d = pd.read_csv(caminho)
+        if "mecanismo" not in d.columns:  # protocolo antigo
+            continue
+        g = d[d.variavel == "GERAL"].groupby("percentual").MAE.agg(["mean", "std"])
+        linhas.append((nome, g))
+    if not linhas:
+        return
+    percentuais = linhas[0][1].index.tolist()
+    melhor = {p: min(g.loc[p, "mean"] for _, g in linhas) for p in percentuais}
+    fmt = lambda v: f"{v:.3f}".replace(".", ",")
+
+    csv = pd.DataFrame({nome: [f"{fmt(g.loc[p, 'mean'])} ± {fmt(g.loc[p, 'std'])}" for p in percentuais]
+                        for nome, g in linhas}, index=[f"{p:g}%" for p in percentuais]).T
+    csv.to_csv(saida / "tabela_imputacao.csv")
+
+    tex = ["\\begin{table}[t]", "\\centering", "\\small",
+           "\\caption{MAE (média $\\pm$ desvio padrão nos 10 folds temporais) por método e percentual "
+           "de ausência MNAR. Em negrito, o menor erro de cada coluna.}",
+           "\\label{tab:imputation}",
+           "\\begin{tabular}{l" + "c" * len(percentuais) + "}", "\\toprule",
+           "Método & " + " & ".join(f"{p:g}\\%" for p in percentuais) + " \\\\", "\\midrule"]
+    for nome, g in linhas:
+        cel = []
+        for p in percentuais:
+            m = fmt(g.loc[p, "mean"])
+            if g.loc[p, "mean"] == melhor[p]:
+                m = "\\textbf{" + m + "}"
+            cel.append(f"{m} $\\pm$ {fmt(g.loc[p, 'std'])}")
+        tex.append(f"{nome} & " + " & ".join(cel) + " \\\\")
+    tex += ["\\bottomrule", "\\end{tabular}", "\\end{table}"]
+    (saida / "tabela_imputacao.tex").write_text("\n".join(tex) + "\n", encoding="utf-8")
+    print("  tabela_imputacao.csv / .tex")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--deteccao", type=Path, default=RESULTADOS_DETECCAO,
@@ -375,6 +418,7 @@ def main():
 
     print(f"Salvando em {args.saida}")
     grafico_imputacao(args.saida)
+    tabela_imputacao(args.saida)
     grafico_auc_ap(args.saida, args.deteccao)
     grafico_scores(args.saida, args.deteccao, args.cenario, args.repeticao)
     grafico_progresso(args.saida, args.deteccao)
