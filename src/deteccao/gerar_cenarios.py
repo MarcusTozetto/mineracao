@@ -8,8 +8,8 @@ Entrada
 
 Saídas
     data/processed/futebol_base_rotulada.csv   base completa + coluna investigada (1/0)
-    data/processed/cenarios/teste_1_<i>.csv    28 investigadas + 28·i normais
-    data/processed/cenarios/treino<i>.csv      resto da base, sem nenhuma partida do teste
+    data/deteccao/teste/teste_1_<i>.csv        28 investigadas + 28·i normais
+    data/deteccao/treino/treino<i>.csv         resto da base, sem nenhuma partida do teste
     results/deteccao/cenarios_resumo.csv       tamanho de cada cenário
     results/deteccao/investigadas_nao_encontradas.csv (se houver)
 
@@ -26,7 +26,7 @@ investigadas e todas as normais do teste daquele cenário.
 import numpy as np
 import pandas as pd
 
-from src.config import DADOS_PROCESSADOS, DADOS_BRUTOS, RESULTADOS_DETECCAO
+from src.config import DADOS_BRUTOS, DADOS_PROCESSADOS, DADOS_TESTE, DADOS_TREINO, RESULTADOS_DETECCAO
 
 PROPORCOES = [1, 2, 3, 4]
 SEMENTE = 42
@@ -98,16 +98,14 @@ def main():
     filas = sortear_normais(base, max(PROPORCOES), rng)
     idx_inv = base.index[base["investigada"] == 1].tolist()
 
-    pasta = DADOS_PROCESSADOS / "cenarios"
-    pasta.mkdir(exist_ok=True)
     resumo = []
     for i in PROPORCOES:
         idx_normais = [idx for fila in filas for idx in fila[:i]]
         teste = base.loc[idx_inv + idx_normais].sample(frac=1, random_state=SEMENTE + i)
         treino = base.drop(index=idx_inv + idx_normais).drop(columns="investigada")
 
-        teste.to_csv(pasta / f"teste_1_{i}.csv", index=False)
-        treino.to_csv(pasta / f"treino{i}.csv", index=False)
+        teste.to_csv(DADOS_TESTE / f"teste_1_{i}.csv", index=False)
+        treino.to_csv(DADOS_TREINO / f"treino{i}.csv", index=False)
 
         mesma_liga_temp = np.mean([
             (base.loc[n, "Div"], base.loc[n, "Season"]) == (base.loc[k, "Div"], base.loc[k, "Season"])
@@ -119,7 +117,7 @@ def main():
               f"| treino {len(treino)}")
 
     pd.DataFrame(resumo).to_csv(RESULTADOS_DETECCAO / "cenarios_resumo.csv", index=False)
-    print(f"\nBases salvas em {pasta}")
+    print(f"\nTreinos em {DADOS_TREINO}\nTestes em {DADOS_TESTE}")
 
 
 if __name__ == "__main__":

@@ -22,7 +22,8 @@ python -m src.deteccao.executar --dados dados_sinteticos --saida resultados_test
 
 Os cenários são gerados por `gerar_cenarios.py` a partir de
 `data/raw/investigadas.csv` (28 partidas investigadas) e ficam em
-`data/processed/cenarios/`: `treino1.csv … treino4.csv` e `teste_1_1.csv … teste_1_4.csv`.
+`data/deteccao/`, separados em `treino/` (`treino1.csv … treino4.csv`) e
+`teste/` (`teste_1_1.csv … teste_1_4.csv`).
 No teste, a coluna `investigada` vale 1 para as investigadas e 0 para as normais,
 sorteadas da mesma liga e temporada. Os resultados vão para `results/deteccao/`.
 

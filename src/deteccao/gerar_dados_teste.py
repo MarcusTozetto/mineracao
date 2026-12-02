@@ -36,6 +36,8 @@ def main():
     rng = np.random.default_rng(0)
 
     for i, (nome, info) in enumerate(cfg.CENARIOS.items(), start=1):
+        (saida / info["treino"]).parent.mkdir(parents=True, exist_ok=True)
+        (saida / info["teste"]).parent.mkdir(parents=True, exist_ok=True)
         gerar(args.n_treino, 0.0, rng).to_csv(saida / info["treino"], index=False)
         inv = gerar(28, 0.0, rng) + rng.normal(0, 1.2, size=(28, len(cfg.FEATURES)))  # mais dispersas
         nor = gerar(28 * i, 0.0, rng)

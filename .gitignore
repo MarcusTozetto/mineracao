@@ -5,6 +5,7 @@ __pycache__/
 
 # bases geradas pelo pipeline (grandes; recriadas a partir de data/raw)
 data/processed/
+data/deteccao/
 
 # editor / sistema
 .vscode/

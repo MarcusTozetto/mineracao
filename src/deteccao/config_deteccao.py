@@ -8,14 +8,14 @@ este arquivo.
 
 from pathlib import Path
 
-from src.config import DADOS_PROCESSADOS, RESULTADOS_DETECCAO
+from src.config import DADOS_DETECCAO, RESULTADOS_DETECCAO
 
 # ============================================================
 # 1. CAMINHOS
 # ============================================================
 
 # Pasta onde estão os 4 treinos e os 4 testes (pode ser sobrescrita por --dados)
-DIRETORIO_DADOS = DADOS_PROCESSADOS / "cenarios"   # gerados por src/deteccao/gerar_cenarios.py
+DIRETORIO_DADOS = DADOS_DETECCAO   # treino/ e teste/, gerados por src/deteccao/gerar_cenarios.py
 
 # Pasta onde todos os resultados serão gravados (pode ser sobrescrita por --saida)
 DIRETORIO_SAIDA = RESULTADOS_DETECCAO
@@ -28,10 +28,10 @@ DIRETORIO_SAIDA = RESULTADOS_DETECCAO
 # Ajuste os nomes dos arquivos se os seus forem diferentes.
 
 CENARIOS = {
-    "1_1": {"treino": "treino1.csv", "teste": "teste_1_1.csv", "rotulo": "1:1"},
-    "1_2": {"treino": "treino2.csv", "teste": "teste_1_2.csv", "rotulo": "1:2"},
-    "1_3": {"treino": "treino3.csv", "teste": "teste_1_3.csv", "rotulo": "1:3"},
-    "1_4": {"treino": "treino4.csv", "teste": "teste_1_4.csv", "rotulo": "1:4"},
+    "1_1": {"treino": "treino/treino1.csv", "teste": "teste/teste_1_1.csv", "rotulo": "1:1"},
+    "1_2": {"treino": "treino/treino2.csv", "teste": "teste/teste_1_2.csv", "rotulo": "1:2"},
+    "1_3": {"treino": "treino/treino3.csv", "teste": "teste/teste_1_3.csv", "rotulo": "1:3"},
+    "1_4": {"treino": "treino/treino4.csv", "teste": "teste/teste_1_4.csv", "rotulo": "1:4"},
 }
 
 # Coluna do teste com o rótulo (1 = investigada, 0 = normal)
