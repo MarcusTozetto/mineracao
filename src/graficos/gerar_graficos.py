@@ -11,6 +11,7 @@ Gráficos (PNG para os slides e PDF para o LaTeX), salvos em results/figures:
   8. fig_validacao_temporal   treino, validação e teste de cada fold da imputação
   9. fig_ranking_<cen>_r<r>   partidas ordenadas pelo score de cada detector em um teste
  11. fig_ranking_<det>_r<r>   ranking de um detector nos quatro cenários (um arquivo por detector)
+ 12. tabela_roc              curva ROC em tabela: TPR em taxas de falsos positivos fixas e AUC
  10. tabela_imputacao         MAE (média ± dp nos folds) de cada método de imputação, em CSV e LaTeX
 
 Uso:
@@ -441,6 +442,55 @@ def grafico_ranking_cenarios(saida, dir_det, repeticao):
         salvar(fig, saida, f"fig_ranking_{mod}_r{repeticao}")
 
 
+# ------------------------------------------------------------------ 12. curva ROC em tabela
+def tabela_roc(saida, dir_det, fprs=(0.05, 0.10, 0.20, 0.50)):
+    """Taxa de verdadeiros positivos (recall) em taxas de falsos positivos fixas, média ± dp nas repetições."""
+    pastas = sorted(dir_det.glob("repeticao_*"))
+    if not pastas:
+        raise FileNotFoundError(f"nenhuma pasta repeticao_* em {dir_det}")
+    fmt = lambda v: f"{v:.3f}".replace(".", ",")
+    nomes = [f"TPR@{int(f * 100)}\\%" for f in fprs] + ["AUC"]
+    linhas, csv = [], []
+    for cen in CENARIOS:
+        c = cen.replace(":", "_")
+        bloco = []
+        for mod in ["IF", "LOF", "OCSVM"]:
+            vals = []
+            for pasta in pastas:
+                d = pd.read_csv(pasta / "scores" / f"teste_{mod}_{c}.csv", usecols=["investigada", "anomalia_score"])
+                fpr, tpr, _ = roc_curve(d.investigada, d.anomalia_score)
+                # TPR alcançado sem passar da taxa de falsos positivos fixada
+                vals.append([tpr[fpr <= f].max() for f in fprs] + [roc_auc_score(d.investigada, d.anomalia_score)])
+            v = np.array(vals)
+            bloco.append((mod, v.mean(axis=0), v.std(axis=0, ddof=1)))
+        linhas.append((cen, bloco))
+    tex = ["\\begin{table}[t]", "\\centering", "\\scriptsize",
+           "\\caption{Curva ROC em tabela: taxa de verdadeiros positivos (fração das investigadas encontradas) "
+           "quando se aceita no máximo 5\\%, 10\\%, 20\\% e 50\\% de falsos positivos, e a AUC-ROC "
+           f"(média $\\pm$ desvio padrão em {len(pastas)} repetições). Em negrito, a maior média de cada cenário.}}",
+           "\\label{tab:roc}", "\\setlength{\\tabcolsep}{4pt}",
+           "\\begin{tabular}{ll" + "c" * len(nomes) + "}", "\\toprule",
+           "Cen. & Detector & " + " & ".join(nomes) + " \\\\", "\\midrule"]
+    for i, (cen, bloco) in enumerate(linhas):
+        maior = np.max([m for _, m, _ in bloco], axis=0)
+        for r, (mod, m, dp) in enumerate(bloco):
+            cel = []
+            for j in range(len(nomes)):
+                txt = fmt(m[j])
+                if np.isclose(m[j], maior[j]):
+                    txt = "\\textbf{" + txt + "}"
+                cel.append(f"{txt} $\\pm$ {fmt(dp[j])}")
+            tex.append((cen if r == 0 else "") + f" & {mod} & " + " & ".join(cel) + " \\\\")
+            csv.append({"Cenário": cen, "Detector": mod,
+                        **{n.replace("\\", ""): f"{fmt(m[j])} ± {fmt(dp[j])}" for j, n in enumerate(nomes)}})
+        if i < len(linhas) - 1:
+            tex.append("\\midrule")
+    tex += ["\\bottomrule", "\\end{tabular}", "\\end{table}"]
+    (saida / "tabela_roc.tex").write_text("\n".join(tex) + "\n", encoding="utf-8")
+    pd.DataFrame(csv).to_csv(saida / "tabela_roc.csv", index=False)
+    print("  tabela_roc.csv / .tex")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--deteccao", type=Path, default=RESULTADOS_DETECCAO,
@@ -461,6 +511,7 @@ def main():
         ("calibração", lambda: grafico_calibracao(args.saida)),
         ("curvas ROC e PR", lambda: grafico_curvas(args.saida, args.deteccao)),
         ("tabela de métricas", lambda: tabela_metricas(args.saida, args.deteccao)),
+        ("curva ROC em tabela", lambda: tabela_roc(args.saida, args.deteccao)),
         ("validação temporal", lambda: grafico_validacao_temporal(args.saida)),
         ("ranking", lambda: grafico_ranking(args.saida, args.deteccao, args.cenario, args.repeticao)),
         ("ranking por detector", lambda: grafico_ranking_cenarios(args.saida, args.deteccao, args.repeticao)),
