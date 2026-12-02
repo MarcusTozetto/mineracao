@@ -42,9 +42,11 @@ ETAPAS = {
         "src.deteccao.gerar_cenarios",   # rótulo das investigadas e cenários 1:1 a 1:4
         "src.deteccao.executar",         # LOF, OCSVM e IF + métricas e testes estatísticos
     ],
+    # gráficos do artigo e da apresentação (results/figures)
+    "graficos": ["src.graficos.gerar_graficos"],
 }
 
-TUDO = ["preprocessar", "imputacao", "atributos", "deteccao"]
+TUDO = ["preprocessar", "imputacao", "atributos", "deteccao", "graficos"]
 
 
 def rodar(modulo):

@@ -1,0 +1,222 @@
+"""Gera os gráficos do artigo e da apresentação a partir dos resultados do pipeline.
+
+Gráficos (PNG para os slides e PDF para o LaTeX), salvos em results/figures:
+  1. fig_imputacao_mae        MAE de cada método de imputação por percentual de ausência
+  2. fig_deteccao_auc_ap      AUC-ROC e AP dos detectores por cenário (média ± dp nas repetições)
+  3. fig_scores_<cen>_r<r>    percentil do score de investigadas e normais em um teste
+  4. fig_progresso_temporada  percentil médio das investigadas x progresso da temporada
+  5. fig_calibracao_mercado   probabilidade implícita das odds x frequência observada
+
+Uso:
+  python main.py graficos
+  python -m src.graficos.gerar_graficos --cenario 1_1 --repeticao 1
+"""
+import argparse
+from pathlib import Path
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from matplotlib.ticker import FuncFormatter
+from sklearn.metrics import roc_auc_score
+
+from src.config import DADOS_PROCESSADOS, FIGURAS, RESULTADOS_DETECCAO, RESULTADOS_IMPUTACAO
+
+# ------------------------------------------------------------------ estilo
+plt.rcParams.update({
+    "font.family": "DejaVu Sans", "font.size": 9, "axes.titlesize": 9.5,
+    "axes.edgecolor": "#999999", "axes.labelcolor": "#191919",
+    "xtick.color": "#666666", "ytick.color": "#666666",
+})
+TEXTO, CINZA, GRADE = "#191919", "#9c9c9c", "#e6e6e6"
+CORES_IMPUTACAO = {"MICE": "#257de0", "MissForest": "#f47230", "KNN": "#f2a600",
+                   "GAIN": "#00b894", "Mediana": "#6a4ce2"}
+CORES_DETECTOR = {"IF": "#257de0", "LOF": "#f47230", "OCSVM": "#00b894"}
+NOMES_DETECTOR = {"IF": "Isolation Forest", "LOF": "LOF", "OCSVM": "One-Class SVM"}
+CENARIOS = ["1:1", "1:2", "1:3", "1:4"]
+
+# separador decimal com vírgula
+VIRGULA = FuncFormatter(lambda v, _: f"{v:g}".replace(".", ","))
+
+
+def limpar_eixos(ax):
+    for lado in ("top", "right"):
+        ax.spines[lado].set_visible(False)
+    ax.grid(axis="y", color=GRADE, linewidth=0.6, zorder=0)
+    ax.yaxis.set_major_formatter(VIRGULA)
+
+
+def salvar(fig, saida, nome):
+    fig.tight_layout()
+    for ext in ("png", "pdf"):
+        fig.savefig(saida / f"{nome}.{ext}", dpi=300)
+    plt.close(fig)
+    print(f"  {nome}.png / .pdf")
+
+
+# ------------------------------------------------------------------ 1. imputação
+def grafico_imputacao(saida):
+    fig, ax = plt.subplots(figsize=(5.2, 3.3))
+    for arquivo, nome in [("mice", "MICE"), ("missforest", "MissForest"), ("knn", "KNN"),
+                          ("gain", "GAIN"), ("mediana", "Mediana")]:
+        caminho = RESULTADOS_IMPUTACAO / f"resultados_{arquivo}_kfold.csv"
+        if not caminho.exists():
+            print(f"  [aviso] {caminho.name} não encontrado; {nome} fica fora do gráfico")
+            continue
+        d = pd.read_csv(caminho)
+        if "mecanismo" not in d.columns:  # resultado do protocolo antigo (MCAR)
+            print(f"  [aviso] {caminho.name} é do protocolo antigo; rode o experimento de novo")
+            continue
+        g = d[d.variavel == "GERAL"].groupby("percentual").MAE.agg(["mean", "std"])
+        x, cor = g.index.values, CORES_IMPUTACAO[nome]
+        ax.fill_between(x, g["mean"] - g["std"], g["mean"] + g["std"], color=cor, alpha=0.12, lw=0)
+        ax.plot(x, g["mean"], "-o", color=cor, lw=2, ms=5, mec="white", mew=1, label=nome, zorder=3)
+    ax.set_xticks([10, 20, 30, 40], ["10%", "20%", "30%", "40%"])
+    ax.set_xlabel("Percentual de valores ocultados (MNAR)")
+    ax.set_ylabel("MAE (média ± dp, 10 folds)")
+    limpar_eixos(ax)
+    ax.legend(frameon=False, ncol=5, loc="upper center", bbox_to_anchor=(0.5, 1.13), fontsize=8.5)
+    salvar(fig, saida, "fig_imputacao_mae")
+
+
+# ------------------------------------------------------------------ 2. AUC e AP
+def grafico_auc_ap(saida, dir_det):
+    m = pd.read_csv(dir_det / "metricas_repeticoes.csv")
+    n_rep = m["repeticao"].nunique() if "repeticao" in m.columns else "?"
+    taxa = [1 / (1 + int(c.split(":")[1])) for c in CENARIOS]
+    fig, axs = plt.subplots(1, 2, figsize=(7.2, 3.0))
+    for ax, (metrica, titulo) in zip(axs, [("auc_roc", "AUC-ROC"), ("average_precision", "Average precision")]):
+        for k, mod in enumerate(["IF", "LOF", "OCSVM"]):
+            g = m[m.modelo == mod].groupby("proporcao")[metrica].agg(["mean", "std"]).reindex(CENARIOS)
+            ax.errorbar(np.arange(4) + (k - 1) * 0.18, g["mean"], yerr=g["std"], fmt="o",
+                        color=CORES_DETECTOR[mod], ms=6, mec="white", mew=1, elinewidth=1.5,
+                        label=NOMES_DETECTOR[mod], zorder=3)
+        if metrica == "auc_roc":
+            ax.axhline(0.5, color="#666666", ls="--", lw=1)
+            ax.text(3.45, 0.505, "aleatório", color="#666666", ha="right", va="bottom", fontsize=8)
+            ax.set_ylim(0.4, 0.75)
+        else:  # AP esperada ao acaso = taxa de investigadas
+            ax.plot(np.arange(4), taxa, "_", color="#666666", ms=22, mew=1.5, zorder=2)
+            ax.text(3.3, taxa[-1], "taxa de\ninvestigadas", color="#666666", fontsize=8, va="center")
+            ax.set_ylim(0.1, 0.75)
+        ax.set_xticks(range(4), CENARIOS)
+        ax.set_xlim(-0.5, 3.9)
+        ax.set_xlabel("Cenário (investigadas : normais)")
+        ax.set_title(f"{titulo} (média ± dp, {n_rep} repetições)")
+        limpar_eixos(ax)
+    axs[0].legend(frameon=False, loc="lower left", fontsize=8)
+    salvar(fig, saida, "fig_deteccao_auc_ap")
+
+
+# ------------------------------------------------------------------ 3. scores de um teste
+def grafico_scores(saida, dir_det, cenario, repeticao):
+    rng = np.random.default_rng(0)
+    fig, axs = plt.subplots(1, 3, figsize=(7.2, 2.9), sharey=True)
+    for ax, mod in zip(axs, ["IF", "LOF", "OCSVM"]):
+        d = pd.read_csv(dir_det / f"repeticao_{repeticao}" / "scores" / f"teste_{mod}_{cenario}.csv")
+        y, s = d.investigada, d.anomalia_score
+        pct = s.rank(pct=True)
+        for i, (rotulo, cor) in enumerate([(0, CINZA), (1, CORES_DETECTOR["IF"])]):
+            v = pct[y == rotulo].values
+            ax.scatter(i + rng.uniform(-0.14, 0.14, len(v)), v, s=22, color=cor,
+                       edgecolor="white", linewidth=0.8, zorder=3)
+            ax.hlines(np.median(v), i - 0.28, i + 0.28, color=TEXTO, lw=2, zorder=4)
+        n0, n1 = int((y == 0).sum()), int((y == 1).sum())
+        ax.set_xticks([0, 1], [f"Normais\n(n = {n0})", f"Investigadas\n(n = {n1})"])
+        ax.set_xlim(-0.55, 1.55)
+        ax.set_ylim(0, 1.03)
+        auc = f"{roc_auc_score(y, s):.3f}".replace(".", ",")
+        ax.set_title(f"{NOMES_DETECTOR[mod]}\nAUC = {auc}", color=TEXTO)
+        limpar_eixos(ax)
+    axs[0].set_ylabel("Percentil do score no teste")
+    salvar(fig, saida, f"fig_scores_{cenario}_r{repeticao}")
+
+
+# ------------------------------------------------------------------ 4. progresso da temporada
+def grafico_progresso(saida, dir_det, cenario="1_4"):
+    chave = ["Div", "Season", "Date", "HomeTeam", "AwayTeam"]
+    partes = []
+    for pasta in sorted(dir_det.glob("repeticao_*")):
+        for mod in ["IF", "LOF", "OCSVM"]:
+            arq = pasta / "scores" / f"teste_{mod}_{cenario}.csv"
+            if arq.exists():
+                d = pd.read_csv(arq, usecols=chave + ["investigada", "progresso", "anomalia_score"])
+                d["pct"] = d.anomalia_score.rank(pct=True)
+                partes.append(d)
+    a = pd.concat(partes)
+    inv = (a[a.investigada == 1].groupby(chave)
+           .agg(pct=("pct", "mean"), prog=("progresso", "first")).reset_index())
+
+    fig, ax = plt.subplots(figsize=(5.2, 3.4))
+    ax.axvspan(0.85, 1.02, color="#f2f2f2", zorder=0)
+    ax.text(0.935, 0.03, "reta final", ha="center", color="#666666", fontsize=8)
+    ax.scatter(inv.prog, inv.pct, s=40, color=CORES_DETECTOR["IF"], edgecolor="white", lw=1, zorder=3)
+    coef = np.polyfit(inv.prog, inv.pct, 1)
+    xx = np.linspace(inv.prog.min(), 1, 50)
+    ax.plot(xx, np.polyval(coef, xx), color=TEXTO, lw=1.2, ls="--", zorder=2)
+    # nomeia a mais e as duas menos suspeitas
+    for _, r in inv.sort_values("pct").iloc[[0, 1, -1]].iterrows():
+        desloc = (-8, -9) if r.pct > 0.9 else (-6, 0)
+        ax.annotate(f"{r.HomeTeam}–{r.AwayTeam}", (r.prog, r.pct), xytext=desloc,
+                    textcoords="offset points", ha="right", va="center", fontsize=7, color="#444444")
+    ax.set_xlim(0.5, 1.02)
+    ax.set_ylim(0, 1.02)
+    ax.xaxis.set_major_formatter(VIRGULA)
+    ax.set_xlabel("Progresso da temporada (0 = início, 1 = última rodada)")
+    ax.set_ylabel(f"Percentil médio do score (teste {cenario.replace('_', ':')})")
+    limpar_eixos(ax)
+    salvar(fig, saida, "fig_progresso_temporada")
+
+
+# ------------------------------------------------------------------ 5. calibração do mercado
+def grafico_calibracao(saida):
+    arq = DADOS_PROCESSADOS / "futebol_base_rotulada.csv"
+    if not arq.exists():
+        print(f"  [aviso] {arq.name} não encontrado; pulei a calibração")
+        return
+    d = pd.read_csv(arq, usecols=["FTR", "FTHG", "FTAG", "prob_casa", "prob_fora", "prob_mais25"])
+    fig, ax = plt.subplots(figsize=(4.6, 3.6))
+    bins = np.arange(0, 1.0001, 0.05)
+    for col, real, rotulo, cor in [
+        ("prob_casa", d.FTR == "H", "Vitória do mandante", "#257de0"),
+        ("prob_fora", d.FTR == "A", "Vitória do visitante", "#f47230"),
+        ("prob_mais25", (d.FTHG + d.FTAG) > 2.5, "Mais de 2,5 gols", "#00b894"),
+    ]:
+        s = pd.DataFrame({"p": d[col], "r": real.astype(float)}).dropna()
+        s["faixa"] = pd.cut(s.p, bins)
+        g = s.groupby("faixa", observed=True).agg(p=("p", "mean"), r=("r", "mean"), n=("r", "size"))
+        g = g[g.n >= 200]  # faixas com poucas partidas são ruído
+        ax.plot(g.p, g.r, "-o", color=cor, lw=2, ms=4.5, mec="white", mew=0.8, label=rotulo, zorder=3)
+    ax.plot([0, 1], [0, 1], "--", color="#666666", lw=1, label="Calibração perfeita")
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.xaxis.set_major_formatter(VIRGULA)
+    ax.set_xlabel("Probabilidade implícita nas odds")
+    ax.set_ylabel("Frequência observada")
+    limpar_eixos(ax)
+    ax.legend(frameon=False, fontsize=8, loc="upper left")
+    salvar(fig, saida, "fig_calibracao_mercado")
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--deteccao", type=Path, default=RESULTADOS_DETECCAO,
+                   help="pasta com metricas_repeticoes.csv e repeticao_*/")
+    p.add_argument("--saida", type=Path, default=FIGURAS)
+    p.add_argument("--cenario", default="1_1", help="cenário do gráfico de scores (ex.: 1_1)")
+    p.add_argument("--repeticao", type=int, default=1, help="repetição do gráfico de scores")
+    args, _ = p.parse_known_args()
+    args.saida.mkdir(parents=True, exist_ok=True)
+
+    print(f"Salvando em {args.saida}")
+    grafico_imputacao(args.saida)
+    grafico_auc_ap(args.saida, args.deteccao)
+    grafico_scores(args.saida, args.deteccao, args.cenario, args.repeticao)
+    grafico_progresso(args.saida, args.deteccao)
+    grafico_calibracao(args.saida)
+
+
+if __name__ == "__main__":
+    main()
