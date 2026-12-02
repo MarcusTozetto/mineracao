@@ -10,6 +10,7 @@ Gráficos (PNG para os slides e PDF para o LaTeX), salvos em results/figures:
   7. tabela_metricas          AUC, AP, precision@k e recall@k (média ± dp) em CSV e LaTeX
   8. fig_validacao_temporal   treino, validação e teste de cada fold da imputação
   9. fig_ranking_<cen>_r<r>   partidas ordenadas pelo score de cada detector em um teste
+ 11. fig_ranking_<det>_r<r>   ranking de um detector nos quatro cenários (um arquivo por detector)
  10. tabela_imputacao         MAE (média ± dp nos folds) de cada método de imputação, em CSV e LaTeX
 
 Uso:
@@ -408,6 +409,36 @@ def tabela_imputacao(saida):
     print("  tabela_imputacao.csv / .tex")
 
 
+# ------------------------------------------------------------------ 11. ranking por detector nos 4 cenários
+def grafico_ranking_cenarios(saida, dir_det, repeticao):
+    for mod in ["IF", "OCSVM", "LOF"]:
+        fig, axs = plt.subplots(2, 2, figsize=(7.2, 4.6), sharey=True)
+        for ax, cen in zip(axs.flat, CENARIOS):
+            c = cen.replace(":", "_")
+            d = pd.read_csv(dir_det / f"repeticao_{repeticao}" / "scores" / f"teste_{mod}_{c}.csv",
+                            usecols=["investigada", "anomalia_score"])
+            s = d.anomalia_score
+            d["score"] = (s - s.min()) / (s.max() - s.min())
+            d = d.sort_values("score", ascending=False).reset_index(drop=True)
+            cores = np.where(d.investigada == 1, CORES_DETECTOR["IF"], CINZA)
+            ax.bar(np.arange(len(d)), d.score, width=0.8, color=cores, lw=0)
+            n_inv = int((d.investigada == 1).sum())
+            acertos = int(d.investigada.iloc[:n_inv].sum())
+            ax.set_title(f"Cenário {cen}: {acertos} de {n_inv} no topo", loc="left", color=TEXTO, fontsize=8.5)
+            ax.set_xlim(-0.8, len(d) - 0.2)
+            ax.set_xticks([])
+            limpar_eixos(ax)
+        for ax in axs[:, 0]:
+            ax.set_ylabel("Score")
+        for ax in axs[1, :]:
+            ax.set_xlabel("Partidas ordenadas pelo score", fontsize=8)
+        axs[0, 1].legend(handles=[Patch(color=CORES_DETECTOR["IF"], label="Investigadas"),
+                                  Patch(color=CINZA, label="Normais")],
+                         frameon=False, fontsize=7.5, loc="upper right")
+        fig.suptitle({"LOF": "Local Outlier Factor"}.get(mod, NOMES_DETECTOR[mod]), x=0.02, ha="left", fontsize=10, color=TEXTO)
+        salvar(fig, saida, f"fig_ranking_{mod}_r{repeticao}")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--deteccao", type=Path, default=RESULTADOS_DETECCAO,
@@ -430,6 +461,7 @@ def main():
         ("tabela de métricas", lambda: tabela_metricas(args.saida, args.deteccao)),
         ("validação temporal", lambda: grafico_validacao_temporal(args.saida)),
         ("ranking", lambda: grafico_ranking(args.saida, args.deteccao, args.cenario, args.repeticao)),
+        ("ranking por detector", lambda: grafico_ranking_cenarios(args.saida, args.deteccao, args.repeticao)),
     ]
     # um gráfico sem dados não impede os outros
     for nome, tarefa in tarefas:
