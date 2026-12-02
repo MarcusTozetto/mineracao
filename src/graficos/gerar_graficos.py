@@ -8,6 +8,7 @@ Gráficos (PNG para os slides e PDF para o LaTeX), salvos em results/figures:
   5. fig_calibracao_mercado   probabilidade implícita das odds x frequência observada
   6. fig_curvas_roc_pr        curvas ROC e precision-recall médias por cenário
   7. tabela_metricas          AUC, AP, precision@k e recall@k (média ± dp) em CSV e LaTeX
+  8. fig_validacao_temporal   treino, validação e teste de cada fold da imputação
 
 Uso:
   python main.py graficos
@@ -21,6 +22,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.patches import Patch, Rectangle
 from matplotlib.ticker import FuncFormatter
 from sklearn.metrics import precision_recall_curve, roc_auc_score, roc_curve
 
@@ -37,6 +39,7 @@ CORES_IMPUTACAO = {"MICE": "#257de0", "MissForest": "#f47230", "KNN": "#f2a600",
                    "GAIN": "#00b894", "Mediana": "#6a4ce2"}
 CORES_DETECTOR = {"IF": "#257de0", "LOF": "#f47230", "OCSVM": "#00b894"}
 NOMES_DETECTOR = {"IF": "Isolation Forest", "LOF": "LOF", "OCSVM": "One-Class SVM"}
+CORES_FOLD = {"Treino": "#d9d9d9", "Validação": "#f47230", "Teste": "#257de0"}
 CENARIOS = ["1:1", "1:2", "1:3", "1:4"]
 
 # separador decimal com vírgula
@@ -296,6 +299,42 @@ def tabela_metricas(saida, dir_det, ks=(10, 28)):
     print("  tabela_metricas.csv / .tex")
 
 
+# ------------------------------------------------------------------ 8. validação temporal
+def grafico_validacao_temporal(saida):
+    """Mesma divisão de src/imputacao/protocolo.py: treino até t-2, validação t-1, teste t."""
+    from src.imputacao.protocolo import N_FOLDS, TEMPORADA_INICIAL
+    arq = DADOS_PROCESSADOS / "futebol_base_rotulada.csv"
+    if arq.exists():
+        temporadas = sorted(t for t in pd.read_csv(arq, usecols=["Season"]).Season.unique()
+                            if t >= TEMPORADA_INICIAL)
+    else:  # sem a base, monta a lista a partir da temporada inicial
+        ano = int(TEMPORADA_INICIAL[:4])
+        temporadas = [f"{a}_{(a + 1) % 100:02d}" for a in range(ano, ano + N_FOLDS + 10)]
+    n = len(temporadas)
+    rotulos = [f"{t[2:4]}/{t[-2:]}" for t in temporadas]
+
+    fig, ax = plt.subplots(figsize=(7.2, 3.6))
+    for fold, i_teste in enumerate(range(n - N_FOLDS, n), start=1):
+        y = N_FOLDS - fold
+        for i in range(n):
+            papel = ("Treino" if i < i_teste - 1 else "Validação" if i == i_teste - 1
+                     else "Teste" if i == i_teste else None)
+            if papel:
+                ax.add_patch(Rectangle((i + 0.06, y + 0.12), 0.88, 0.76, color=CORES_FOLD[papel], lw=0))
+            else:
+                ax.add_patch(Rectangle((i + 0.06, y + 0.12), 0.88, 0.76, fill=False, ec=GRADE, lw=0.6))
+        ax.text(-0.25, y + 0.5, f"Fold {fold}", ha="right", va="center", fontsize=8, color=TEXTO)
+    for i, r in enumerate(rotulos):
+        ax.text(i + 0.5, -0.2, r, ha="center", va="top", rotation=90, fontsize=7, color="#666666")
+    ax.text(n / 2, -1.55, "Temporada", ha="center", va="top", fontsize=9, color=TEXTO)
+    ax.set_xlim(-1.8, n + 0.1)
+    ax.set_ylim(-1.9, N_FOLDS + 0.3)
+    ax.axis("off")
+    ax.legend(handles=[Patch(color=c, label=r) for r, c in CORES_FOLD.items()], loc="upper center",
+              bbox_to_anchor=(0.5, 1.08), ncol=3, frameon=False, fontsize=8.5)
+    salvar(fig, saida, "fig_validacao_temporal")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--deteccao", type=Path, default=RESULTADOS_DETECCAO,
@@ -314,6 +353,7 @@ def main():
     grafico_calibracao(args.saida)
     grafico_curvas(args.saida, args.deteccao)
     tabela_metricas(args.saida, args.deteccao)
+    grafico_validacao_temporal(args.saida)
 
 
 if __name__ == "__main__":
