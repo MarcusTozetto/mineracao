@@ -43,6 +43,8 @@ CORES_IMPUTACAO = {"MICE": "#257de0", "MissForest": "#f47230", "KNN": "#f2a600",
 CORES_DETECTOR = {"IF": "#257de0", "LOF": "#f47230", "OCSVM": "#00b894"}
 NOMES_DETECTOR = {"IF": "Isolation Forest", "LOF": "LOF", "OCSVM": "One-Class SVM"}
 CORES_FOLD = {"Treino": "#d9d9d9", "Validação": "#f47230", "Teste": "#257de0"}
+# investigadas x normais (mesmas cores dos slides)
+COR_INVESTIGADA, COR_NORMAL = "#d93c3d", "#40a941"
 CENARIOS = ["1:1", "1:2", "1:3", "1:4"]
 
 # separador decimal com vírgula
@@ -126,7 +128,7 @@ def grafico_scores(saida, dir_det, cenario, repeticao):
         d = pd.read_csv(dir_det / f"repeticao_{repeticao}" / "scores" / f"teste_{mod}_{cenario}.csv")
         y, s = d.investigada, d.anomalia_score
         pct = s.rank(pct=True)
-        for i, (rotulo, cor) in enumerate([(0, CINZA), (1, CORES_DETECTOR["IF"])]):
+        for i, (rotulo, cor) in enumerate([(0, COR_NORMAL), (1, COR_INVESTIGADA)]):
             v = pct[y == rotulo].values
             ax.scatter(i + rng.uniform(-0.14, 0.14, len(v)), v, s=22, color=cor,
                        edgecolor="white", linewidth=0.8, zorder=3)
@@ -350,7 +352,7 @@ def grafico_ranking(saida, dir_det, cenario, repeticao):
         s = d.anomalia_score
         d["score"] = (s - s.min()) / (s.max() - s.min())
         d = d.sort_values("score", ascending=False).reset_index(drop=True)
-        cores = np.where(d.investigada == 1, CORES_DETECTOR["IF"], CINZA)
+        cores = np.where(d.investigada == 1, COR_INVESTIGADA, COR_NORMAL)
         ax.bar(np.arange(len(d)), d.score, width=0.8, color=cores, lw=0)
         n_top = int((d.investigada == 1).sum())
         acertos = int(d.investigada.iloc[:n_top].sum())
@@ -361,8 +363,8 @@ def grafico_ranking(saida, dir_det, cenario, repeticao):
         ax.set_ylabel("Score")
         limpar_eixos(ax)
     axs[-1].set_xlabel("Partidas ordenadas pelo score de anomalia")
-    axs[0].legend(handles=[Patch(color=CORES_DETECTOR["IF"], label="Investigadas"),
-                           Patch(color=CINZA, label="Normais")],
+    axs[0].legend(handles=[Patch(color=COR_INVESTIGADA, label="Partidas investigadas"),
+                           Patch(color=COR_NORMAL, label="Partidas não investigadas")],
                   frameon=False, fontsize=8, loc="upper right")
     salvar(fig, saida, f"fig_ranking_{cenario}_r{repeticao}")
 
@@ -420,7 +422,7 @@ def grafico_ranking_cenarios(saida, dir_det, repeticao):
             s = d.anomalia_score
             d["score"] = (s - s.min()) / (s.max() - s.min())
             d = d.sort_values("score", ascending=False).reset_index(drop=True)
-            cores = np.where(d.investigada == 1, CORES_DETECTOR["IF"], CINZA)
+            cores = np.where(d.investigada == 1, COR_INVESTIGADA, COR_NORMAL)
             ax.bar(np.arange(len(d)), d.score, width=0.8, color=cores, lw=0)
             n_inv = int((d.investigada == 1).sum())
             acertos = int(d.investigada.iloc[:n_inv].sum())
@@ -432,8 +434,8 @@ def grafico_ranking_cenarios(saida, dir_det, repeticao):
             ax.set_ylabel("Score")
         for ax in axs[1, :]:
             ax.set_xlabel("Partidas ordenadas pelo score", fontsize=8)
-        axs[0, 1].legend(handles=[Patch(color=CORES_DETECTOR["IF"], label="Investigadas"),
-                                  Patch(color=CINZA, label="Normais")],
+        axs[0, 1].legend(handles=[Patch(color=COR_INVESTIGADA, label="Partidas investigadas"),
+                                  Patch(color=COR_NORMAL, label="Partidas não investigadas")],
                          frameon=False, fontsize=7.5, loc="upper right")
         fig.suptitle({"LOF": "Local Outlier Factor"}.get(mod, NOMES_DETECTOR[mod]), x=0.02, ha="left", fontsize=10, color=TEXTO)
         salvar(fig, saida, f"fig_ranking_{mod}_r{repeticao}")
