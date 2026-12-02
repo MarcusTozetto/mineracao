@@ -212,6 +212,8 @@ def grafico_curvas(saida, dir_det):
     """Curva média nas repetições: interpola cada repetição em uma grade comum e tira a média."""
     grade = np.linspace(0, 1, 201)
     pastas = sorted(dir_det.glob("repeticao_*"))
+    if not pastas:
+        raise FileNotFoundError(f"nenhuma pasta repeticao_* em {dir_det}")
     fig, axs = plt.subplots(2, 4, figsize=(7.4, 4.3), sharex=True, sharey="row")
     for j, cen in enumerate(CENARIOS):
         c = cen.replace(":", "_")
@@ -417,17 +419,26 @@ def main():
     args.saida.mkdir(parents=True, exist_ok=True)
 
     print(f"Salvando em {args.saida}")
-    grafico_imputacao(args.saida)
-    tabela_imputacao(args.saida)
-    grafico_auc_ap(args.saida, args.deteccao)
-    grafico_scores(args.saida, args.deteccao, args.cenario, args.repeticao)
-    grafico_progresso(args.saida, args.deteccao)
-    grafico_calibracao(args.saida)
-    grafico_curvas(args.saida, args.deteccao)
-    tabela_metricas(args.saida, args.deteccao)
-    grafico_validacao_temporal(args.saida)
-    grafico_ranking(args.saida, args.deteccao, args.cenario, args.repeticao)
-
+    tarefas = [
+        ("imputação", lambda: grafico_imputacao(args.saida)),
+        ("tabela de imputação", lambda: tabela_imputacao(args.saida)),
+        ("AUC e AP", lambda: grafico_auc_ap(args.saida, args.deteccao)),
+        ("scores", lambda: grafico_scores(args.saida, args.deteccao, args.cenario, args.repeticao)),
+        ("progresso da temporada", lambda: grafico_progresso(args.saida, args.deteccao)),
+        ("calibração", lambda: grafico_calibracao(args.saida)),
+        ("curvas ROC e PR", lambda: grafico_curvas(args.saida, args.deteccao)),
+        ("tabela de métricas", lambda: tabela_metricas(args.saida, args.deteccao)),
+        ("validação temporal", lambda: grafico_validacao_temporal(args.saida)),
+        ("ranking", lambda: grafico_ranking(args.saida, args.deteccao, args.cenario, args.repeticao)),
+    ]
+    # um gráfico sem dados não impede os outros
+    for nome, tarefa in tarefas:
+        try:
+            tarefa()
+        except (FileNotFoundError, ValueError) as e:
+            plt.close("all")
+            print(f"  [aviso] {nome}: pulado ({type(e).__name__}: {e})")
+            print("          rode antes a etapa que gera esses resultados (imputacao ou deteccao)")
 
 if __name__ == "__main__":
     main()
