@@ -70,7 +70,9 @@ def rodar_modelo(nome, dc, cfg):
     """Ajusta e pontua com N repetições (tempo = mediana). Retorna scores e tempos."""
     params = cfg.HIPERPARAMETROS[nome]
     t_ajuste, t_pont = [], []
-    for _ in range(max(1, cfg.N_REPETICOES_TEMPO)):
+    n_rep = max(1, cfg.N_REPETICOES_TEMPO)
+    for k in range(n_rep):
+        print(f"    {nome}: ajustando ({k + 1}/{n_rep}) em {len(dc.X_treino)} partidas...", flush=True)
         det = criar_detector(nome, params, cfg)
         t0 = time.perf_counter()
         det.ajustar(dc.X_treino)
@@ -79,6 +81,7 @@ def rodar_modelo(nome, dc, cfg):
         t2 = time.perf_counter()
         t_ajuste.append(t1 - t0)
         t_pont.append(t2 - t1)
+    print(f"    {nome}: pontuando o treino...", flush=True)
     score_treino = det.pontuar_treino()
     tempos = {
         "tempo_ajuste_s": float(np.median(t_ajuste)),
