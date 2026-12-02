@@ -6,6 +6,8 @@ Gráficos (PNG para os slides e PDF para o LaTeX), salvos em results/figures:
   3. fig_scores_<cen>_r<r>    percentil do score de investigadas e normais em um teste
   4. fig_progresso_temporada  percentil médio das investigadas x progresso da temporada
   5. fig_calibracao_mercado   probabilidade implícita das odds x frequência observada
+  6. fig_curvas_roc_pr        curvas ROC e precision-recall médias por cenário
+  7. tabela_metricas          AUC, AP, precision@k e recall@k (média ± dp) em CSV e LaTeX
 
 Uso:
   python main.py graficos
@@ -20,7 +22,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.ticker import FuncFormatter
-from sklearn.metrics import roc_auc_score
+from sklearn.metrics import precision_recall_curve, roc_auc_score, roc_curve
 
 from src.config import DADOS_PROCESSADOS, FIGURAS, RESULTADOS_DETECCAO, RESULTADOS_IMPUTACAO
 
@@ -200,6 +202,100 @@ def grafico_calibracao(saida):
     salvar(fig, saida, "fig_calibracao_mercado")
 
 
+# ------------------------------------------------------------------ 6. curvas ROC e PR
+def grafico_curvas(saida, dir_det):
+    """Curva média nas repetições: interpola cada repetição em uma grade comum e tira a média."""
+    grade = np.linspace(0, 1, 201)
+    pastas = sorted(dir_det.glob("repeticao_*"))
+    fig, axs = plt.subplots(2, 4, figsize=(7.4, 4.3), sharex=True, sharey="row")
+    for j, cen in enumerate(CENARIOS):
+        c = cen.replace(":", "_")
+        for mod in ["IF", "LOF", "OCSVM"]:
+            tprs, precs, aucs, aps = [], [], [], []
+            for pasta in pastas:
+                arq = pasta / "scores" / f"teste_{mod}_{c}.csv"
+                if not arq.exists():
+                    continue
+                d = pd.read_csv(arq, usecols=["investigada", "anomalia_score"])
+                y, s = d.investigada.values, d.anomalia_score.values
+                fpr, tpr, _ = roc_curve(y, s)
+                tprs.append(np.interp(grade, fpr, tpr))
+                prec, rec, _ = precision_recall_curve(y, s)
+                # precisão interpolada: melhor precisão com recall >= r
+                # (o sklearn devolve o recall em ordem decrescente)
+                prec_int = np.maximum.accumulate(prec)
+                precs.append(np.interp(grade, rec[::-1], prec_int[::-1]))
+                aucs.append(roc_auc_score(y, s))
+            if not tprs:
+                continue
+            cor = CORES_DETECTOR[mod]
+            axs[0, j].plot(grade, np.mean(tprs, axis=0), color=cor, lw=1.8, label=NOMES_DETECTOR[mod])
+            axs[1, j].plot(grade, np.mean(precs, axis=0), color=cor, lw=1.8)
+        taxa = 1 / (1 + int(cen.split(":")[1]))
+        axs[0, j].plot([0, 1], [0, 1], "--", color="#999999", lw=0.9)
+        axs[1, j].axhline(taxa, ls="--", color="#999999", lw=0.9)
+        axs[0, j].set_title(f"Cenário {cen}")
+        axs[1, j].set_xlabel("Recall")
+        axs[0, j].set_xlabel("Taxa de falsos positivos")
+        for ax in axs[:, j]:
+            limpar_eixos(ax)
+            ax.xaxis.set_major_formatter(VIRGULA)
+            ax.set_xlim(0, 1)
+            ax.set_ylim(0, 1.02)
+    axs[0, 0].set_ylabel("Taxa de verdadeiros positivos")
+    axs[1, 0].set_ylabel("Precisão")
+    axs[0, 0].legend(frameon=False, fontsize=7, loc="lower right")
+    salvar(fig, saida, "fig_curvas_roc_pr")
+
+
+# ------------------------------------------------------------------ 7. tabela de métricas
+def tabela_metricas(saida, dir_det, ks=(10, 28)):
+    m = pd.read_csv(dir_det / "metricas_repeticoes.csv")
+    colunas = [("auc_roc", "AUC"), ("average_precision", "AP")]
+    n_inv = int(m["n_investigadas"].iloc[0])
+    for k in ks:
+        colunas.append((f"precision_at_{k}", f"P@{k}"))
+        if k != n_inv:  # com k = nº de investigadas, precision@k e recall@k são iguais
+            colunas.append((f"recall_at_{k}", f"R@{k}"))
+    linhas = []
+    for cen in CENARIOS:
+        for mod in ["IF", "LOF", "OCSVM"]:
+            g = m[(m.modelo == mod) & (m.proporcao == cen)]
+            linha = {"Cenário": cen, "Detector": mod}
+            for col, nome in colunas:
+                linha[nome] = f"{g[col].mean():.3f} ± {g[col].std():.3f}".replace(".", ",")
+            linhas.append(linha)
+    t = pd.DataFrame(linhas)
+    t.to_csv(saida / "tabela_metricas.csv", index=False)
+
+    # LaTeX (booktabs), maior média de cada coluna em negrito dentro do cenário
+    nomes = [n for _, n in colunas]
+    tex = ["\\begin{table}[t]", "\\centering", "\\scriptsize",
+           "\\caption{Métricas dos detectores por cenário (média $\\pm$ desvio padrão nas repetições). "
+           f"P@$k$ e R@$k$ são a precisão e o recall entre as $k$ partidas de maior score; com $k = {n_inv}$, "
+           "igual ao número de investigadas, as duas coincidem. Em negrito, a maior média de cada cenário.}",
+           "\\label{tab:metricas}",
+           "\\setlength{\\tabcolsep}{3pt}",
+           "\\begin{tabular}{ll" + "c" * len(nomes) + "}", "\\toprule",
+           "Cen. & Detector & " + " & ".join(nomes) + " \\\\", "\\midrule"]
+    for i, cen in enumerate(CENARIOS):
+        bloco = t[t["Cenário"] == cen]
+        medias = {n: bloco[n].str.split(" ").str[0].str.replace(",", ".").astype(float) for n in nomes}
+        for r, (_, linha) in enumerate(bloco.iterrows()):
+            celulas = []
+            for n in nomes:
+                v = linha[n].replace("±", "$\\pm$")
+                if medias[n].iloc[r] == medias[n].max():
+                    v = "\\textbf{" + v.split(" ")[0] + "} " + " ".join(v.split(" ")[1:])
+                celulas.append(v)
+            tex.append((cen if r == 0 else "") + " & " + linha["Detector"] + " & " + " & ".join(celulas) + " \\\\")
+        if i < len(CENARIOS) - 1:
+            tex.append("\\midrule")
+    tex += ["\\bottomrule", "\\end{tabular}", "\\end{table}"]
+    (saida / "tabela_metricas.tex").write_text("\n".join(tex) + "\n", encoding="utf-8")
+    print("  tabela_metricas.csv / .tex")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--deteccao", type=Path, default=RESULTADOS_DETECCAO,
@@ -216,6 +312,8 @@ def main():
     grafico_scores(args.saida, args.deteccao, args.cenario, args.repeticao)
     grafico_progresso(args.saida, args.deteccao)
     grafico_calibracao(args.saida)
+    grafico_curvas(args.saida, args.deteccao)
+    tabela_metricas(args.saida, args.deteccao)
 
 
 if __name__ == "__main__":
