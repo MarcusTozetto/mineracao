@@ -468,7 +468,7 @@ def tabela_roc(saida, dir_det, fprs=(0.05, 0.10, 0.20, 0.50)):
            "\\caption{Curva ROC em tabela: taxa de verdadeiros positivos (fração das investigadas encontradas) "
            "quando se aceita no máximo 5\\%, 10\\%, 20\\% e 50\\% de falsos positivos, e a AUC-ROC "
            f"(média $\\pm$ desvio padrão em {len(pastas)} repetições). Em negrito, a maior média de cada cenário.}}",
-           "\\label{tab:roc}", "\\setlength{\\tabcolsep}{4pt}",
+           "\\label{tab:roc}", "\\setlength{\\tabcolsep}{2.5pt}",
            "\\begin{tabular}{ll" + "c" * len(nomes) + "}", "\\toprule",
            "Cen. & Detector & " + " & ".join(nomes) + " \\\\", "\\midrule"]
     for i, (cen, bloco) in enumerate(linhas):
