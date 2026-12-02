@@ -35,17 +35,20 @@ def main():
     saida.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(0)
 
-    for i, (nome, info) in enumerate(cfg.CENARIOS.items(), start=1):
-        (saida / info["treino"]).parent.mkdir(parents=True, exist_ok=True)
-        (saida / info["teste"]).parent.mkdir(parents=True, exist_ok=True)
-        gerar(args.n_treino, 0.0, rng).to_csv(saida / info["treino"], index=False)
-        inv = gerar(28, 0.0, rng) + rng.normal(0, 1.2, size=(28, len(cfg.FEATURES)))  # mais dispersas
-        nor = gerar(28 * i, 0.0, rng)
-        inv[cfg.COLUNA_ALVO] = 1
-        nor[cfg.COLUNA_ALVO] = 0
-        teste = pd.concat([inv, nor]).sample(frac=1, random_state=i).reset_index(drop=True)
-        teste.to_csv(saida / info["teste"], index=False)
-        print(f"{info['treino']}, {info['teste']} ({len(teste)} partidas)")
+    for r in range(1, cfg.N_REPETICOES + 1):
+        cenarios = cfg.cenarios_da_repeticao(r)
+        primeiro = next(iter(cenarios.values()))
+        (saida / primeiro["treino"]).parent.mkdir(parents=True, exist_ok=True)
+        (saida / primeiro["teste"]).parent.mkdir(parents=True, exist_ok=True)
+        gerar(args.n_treino, 0.0, rng).to_csv(saida / primeiro["treino"], index=False)
+        for i, info in enumerate(cenarios.values(), start=1):
+            inv = gerar(28, 0.0, rng) + rng.normal(0, 1.2, size=(28, len(cfg.FEATURES)))  # mais dispersas
+            nor = gerar(28 * i, 0.0, rng)
+            inv[cfg.COLUNA_ALVO] = 1
+            nor[cfg.COLUNA_ALVO] = 0
+            teste = pd.concat([inv, nor]).sample(frac=1, random_state=i).reset_index(drop=True)
+            teste.to_csv(saida / info["teste"], index=False)
+        print(f"repetição {r}: {primeiro['treino']} e {len(cenarios)} testes")
 
 
 if __name__ == "__main__":

@@ -48,6 +48,7 @@ def parse_args():
     p.add_argument("--modelos", nargs="+", help="subconjunto de modelos (ex.: LOF IF)")
     p.add_argument("--cenarios", nargs="+", help="subconjunto de cenários (ex.: 1_1 1_2)")
     p.add_argument("--sem-sensibilidade", action="store_true", help="pula a análise de sensibilidade")
+    p.add_argument("--repeticoes", type=int, help="quantas repetições rodar (padrão: N_REPETICOES)")
     # parse_known_args: quando roda pelo main.py da raiz, sys.argv ainda tem o nome da etapa
     return p.parse_known_args()[0]
 
@@ -87,17 +88,11 @@ def rodar_modelo(nome, dc, cfg):
     return det, score_treino, score_teste, tempos
 
 
-def main():
-    args = parse_args()
-    if args.dados:
-        cfg.DIRETORIO_DADOS = Path(args.dados)
-    if args.saida:
-        cfg.DIRETORIO_SAIDA = Path(args.saida)
-
-    cenarios = {c: i for c, i in cfg.CENARIOS.items() if not args.cenarios or c in args.cenarios}
+def executar_repeticao(args, cenarios, saida, com_sensibilidade):
+    """Uma execução completa (todos os cenários e modelos) gravada em `saida`."""
     modelos = [m for m in cfg.HIPERPARAMETROS if not args.modelos or m in args.modelos]
     rotulos = {c: i.get("rotulo", c) for c, i in cenarios.items()}
-    pastas = criar_pastas(Path(cfg.DIRETORIO_SAIDA))
+    pastas = criar_pastas(Path(saida))
     inicio = time.perf_counter()
 
     # ---------------------------------------------------------- 1. dados
@@ -205,8 +200,8 @@ def main():
         print("  só 1 modelo selecionado: comparação pulada.")
 
     # ---------------------------------------------------------- 6. sensibilidade
-    if args.sem_sensibilidade:
-        print("\n[6/6] Sensibilidade: pulada (--sem-sensibilidade)")
+    if not com_sensibilidade:
+        print("\n[6/6] Sensibilidade: pulada")
     else:
         print("\n[6/6] Análise de sensibilidade")
         cfg.SENSIBILIDADE = {m: g for m, g in cfg.SENSIBILIDADE.items() if m in modelos}
@@ -249,12 +244,68 @@ def main():
         "k_lista": cfg.K_LISTA, "contaminacao": cfg.CONTAMINACAO, "seed": cfg.SEED,
         "n_bootstrap": cfg.N_BOOTSTRAP, "n_permutacoes": cfg.N_PERMUTACOES,
         "n_bootstrap_pareado": cfg.N_BOOTSTRAP_PAREADO, "n_repeticoes_tempo": cfg.N_REPETICOES_TEMPO,
-        "n_jobs": cfg.N_JOBS, "sensibilidade": None if args.sem_sensibilidade else cfg.SENSIBILIDADE,
+        "n_jobs": cfg.N_JOBS, "sensibilidade": cfg.SENSIBILIDADE if com_sensibilidade else None,
     }
     with open(pastas["base"] / "config_execucao.json", "w", encoding="utf-8") as f:
         json.dump(registro, f, ensure_ascii=False, indent=2, default=str)
 
     print(f"\nConcluído em {registro['duracao_total_s']:.1f}s. Resultados em: {pastas['base'].resolve()}")
+
+
+COLUNAS_RESUMO = (["auc_roc", "average_precision"]
+                  + [f"precision_at_{k}" for k in cfg.K_LISTA]
+                  + [f"recall_at_{k}" for k in cfg.K_LISTA]
+                  + ["precision_limiar", "recall_limiar", "tempo_total_s"])
+
+
+def agregar_repeticoes(saida, n):
+    """Junta as repetições e calcula média e desvio padrão de cada métrica."""
+    metricas = pd.concat(
+        [pd.read_csv(saida / f"repeticao_{r}" / "metricas.csv").assign(repeticao=r) for r in range(1, n + 1)],
+        ignore_index=True)
+    metricas.to_csv(saida / "metricas_repeticoes.csv", index=False)
+
+    colunas = [c for c in COLUNAS_RESUMO if c in metricas.columns]
+    resumo = (metricas.groupby(["modelo", "proporcao"])[colunas].agg(["mean", "std"])
+              .pipe(lambda t: t.set_axis([f"{a}_{'media' if b == 'mean' else 'desvio'}" for a, b in t.columns],
+                                         axis=1))
+              .reset_index())
+    resumo.to_csv(saida / "metricas_media_desvio.csv", index=False)
+
+    mw = pd.concat(
+        [pd.read_csv(saida / f"repeticao_{r}" / "mann_whitney.csv").assign(repeticao=r) for r in range(1, n + 1)],
+        ignore_index=True)
+    mw.to_csv(saida / "mann_whitney_repeticoes.csv", index=False)
+    signif = mw.assign(signif=mw["p_unilateral_holm"] < cfg.ALFA).groupby(["modelo", "proporcao"]).agg(
+        auc_media=("auc_roc", "mean"),
+        p_holm_mediana=("p_unilateral_holm", "median"),
+        repeticoes_significativas=("signif", "sum"))
+    signif.reset_index().to_csv(saida / "mann_whitney_resumo.csv", index=False)
+
+    print(f"\n===== MÉDIA ± DESVIO PADRÃO EM {n} REPETIÇÕES =====")
+    for _, l in resumo.iterrows():
+        print(f"  {l['modelo']:6s} | {l['proporcao']} | AUC {l['auc_roc_media']:.3f} ± {l['auc_roc_desvio']:.3f}"
+              f" | AP {l['average_precision_media']:.3f} ± {l['average_precision_desvio']:.3f}")
+    print(f"\nResumo em {saida / 'metricas_media_desvio.csv'}")
+
+
+def main():
+    args = parse_args()
+    if args.dados:
+        cfg.DIRETORIO_DADOS = Path(args.dados)
+    saida = Path(args.saida) if args.saida else Path(cfg.DIRETORIO_SAIDA)
+    n = min(args.repeticoes or cfg.N_REPETICOES, cfg.N_REPETICOES)
+
+    for r in range(1, n + 1):
+        cfg.SEED = cfg.SEMENTES[r - 1]
+        cenarios = {c: i for c, i in cfg.cenarios_da_repeticao(r).items()
+                    if not args.cenarios or c in args.cenarios}
+        print(f"\n{'#' * 60}\n# REPETIÇÃO {r}/{n} (semente {cfg.SEED})\n{'#' * 60}")
+        # a sensibilidade é cara e descritiva: roda só na primeira repetição
+        executar_repeticao(args, cenarios, saida / f"repeticao_{r}",
+                           com_sensibilidade=(r == 1 and not args.sem_sensibilidade))
+
+    agregar_repeticoes(saida, n)
 
 
 if __name__ == "__main__":

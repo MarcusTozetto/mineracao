@@ -13,6 +13,7 @@ python main.py deteccao
 # 2) só os modelos, com os cenários já gerados
 python -m src.deteccao.executar
 python -m src.deteccao.executar --sem-sensibilidade            # mais rápido
+python -m src.deteccao.executar --repeticoes 1                  # só uma repetição
 python -m src.deteccao.executar --modelos LOF IF --cenarios 1_1 1_2
 
 # testar o pipeline com dados sintéticos
@@ -22,8 +23,20 @@ python -m src.deteccao.executar --dados dados_sinteticos --saida resultados_test
 
 Os cenários são gerados por `gerar_cenarios.py` a partir de
 `data/raw/investigadas.csv` (28 partidas investigadas) e ficam em
-`data/deteccao/`, separados em `treino/` (`treino1.csv … treino4.csv`) e
-`teste/` (`teste_1_1.csv … teste_1_4.csv`).
+`data/deteccao/`, separados em `treino/` (`treino_r1.csv … treino_r5.csv`) e
+`teste/` (`teste_1_<i>_r<r>.csv`: proporção 1:i, repetição r).
+
+**Repetições (média ± desvio padrão).** O experimento roda 5 vezes
+(`N_REPETICOES` e `SEMENTES` em `config_deteccao.py`). Em cada repetição as
+normais do teste são sorteadas de novo e o Isolation Forest usa outra semente.
+O treino é o mesmo para os 4 cenários de uma repetição. Cada repetição grava
+em `results/deteccao/repeticao_<r>/`, e o resumo vai para:
+- `metricas_media_desvio.csv`: média e desvio de cada métrica por modelo e proporção
+- `metricas_repeticoes.csv`: todas as linhas de todas as repetições
+- `mann_whitney_resumo.csv`: AUC média, p de Holm mediano e em quantas repetições deu significativo
+
+A sensibilidade roda só na primeira repetição (é cara e só descritiva).
+`--repeticoes 1` roda uma só, para testes rápidos.
 No teste, a coluna `investigada` vale 1 para as investigadas e 0 para as normais,
 sorteadas da mesma liga e temporada. Os resultados vão para `results/deteccao/`.
 
@@ -41,7 +54,7 @@ sorteadas da mesma liga e temporada. Os resultados vão para `results/deteccao/`
 - `executar.py`: executa tudo
 - `gerar_dados_teste.py`: bases sintéticas para testar o pipeline
 
-## Saídas (`results/deteccao/`)
+## Saídas de cada repetição (`results/deteccao/repeticao_<r>/`)
 
 **Métricas para o artigo**
 - `metricas.csv`: uma linha por modelo e cenário, com AUC-ROC, AP, precision@k, recall@k, desempenho no limiar e tempos de ajuste, pontuação e total (mediana de N execuções)

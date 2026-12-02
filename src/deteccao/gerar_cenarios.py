@@ -8,8 +8,8 @@ Entrada
 
 Saídas
     data/processed/futebol_base_rotulada.csv   base completa + coluna investigada (1/0)
-    data/deteccao/teste/teste_1_<i>.csv        28 investigadas + 28·i normais
-    data/deteccao/treino/treino<i>.csv         resto da base, sem nenhuma partida do teste
+    data/deteccao/teste/teste_1_<i>_r<r>.csv   28 investigadas + 28·i normais (repetição r)
+    data/deteccao/treino/treino_r<r>.csv       resto da base, sem nenhuma partida dos testes de r
     results/deteccao/cenarios_resumo.csv       tamanho de cada cenário
     results/deteccao/investigadas_nao_encontradas.csv (se houver)
 
@@ -20,16 +20,18 @@ Amostragem das normais (i = 1 a 4)
     por diante, então a diferença entre cenários vem só da proporção.
     Se a liga/temporada não tiver normais suficientes, completa com a mesma liga.
 
+Repetições: tudo isso é feito N_REPETICOES vezes (config_deteccao.py), cada
+uma com outra semente, para dar média e desvio padrão das métricas.
+
 O treino não tem rótulo (a detecção é não supervisionada). Ele exclui todas as
-investigadas e todas as normais do teste daquele cenário.
+investigadas e todas as normais dos testes daquela repetição.
 """
 import numpy as np
 import pandas as pd
 
 from src.config import DADOS_BRUTOS, DADOS_PROCESSADOS, DADOS_TESTE, DADOS_TREINO, RESULTADOS_DETECCAO
 
-PROPORCOES = [1, 2, 3, 4]
-SEMENTE = 42
+from src.deteccao.config_deteccao import N_REPETICOES, PROPORCOES, SEMENTES
 CHAVE = ["Date", "HomeTeam", "AwayTeam"]
 
 
@@ -93,28 +95,30 @@ def main():
         nao_encontradas.to_csv(RESULTADOS_DETECCAO / "investigadas_nao_encontradas.csv", index=False)
 
     base.to_csv(DADOS_PROCESSADOS / "futebol_base_rotulada.csv", index=False)
-
-    rng = np.random.default_rng(SEMENTE)
-    filas = sortear_normais(base, max(PROPORCOES), rng)
     idx_inv = base.index[base["investigada"] == 1].tolist()
 
+    for antigo in list(DADOS_TREINO.glob("*.csv")) + list(DADOS_TESTE.glob("*.csv")):
+        antigo.unlink()   # evita misturar com arquivos de uma execução anterior
+
     resumo = []
-    for i in PROPORCOES:
-        idx_normais = [idx for fila in filas for idx in fila[:i]]
-        teste = base.loc[idx_inv + idx_normais].sample(frac=1, random_state=SEMENTE + i)
-        treino = base.drop(index=idx_inv + idx_normais).drop(columns="investigada")
+    for r, semente in enumerate(SEMENTES[:N_REPETICOES], start=1):
+        rng = np.random.default_rng(semente)
+        filas = sortear_normais(base, max(PROPORCOES), rng)
 
-        teste.to_csv(DADOS_TESTE / f"teste_1_{i}.csv", index=False)
-        treino.to_csv(DADOS_TREINO / f"treino{i}.csv", index=False)
+        # treino único da repetição: sem investigadas e sem as normais do maior teste
+        todas_normais = [idx for fila in filas for idx in fila]
+        treino = base.drop(index=idx_inv + todas_normais).drop(columns="investigada")
+        treino.to_csv(DADOS_TREINO / f"treino_r{r}.csv", index=False)
 
-        mesma_liga_temp = np.mean([
-            (base.loc[n, "Div"], base.loc[n, "Season"]) == (base.loc[k, "Div"], base.loc[k, "Season"])
-            for k, fila in zip(idx_inv, filas) for n in fila[:i]])
-        resumo.append({"cenario": f"1:{i}", "teste": len(teste), "investigadas": len(idx_inv),
-                       "normais": len(idx_normais), "treino": len(treino),
-                       "normais_mesma_liga_temporada": round(mesma_liga_temp, 3)})
-        print(f"1:{i} | teste {len(teste)} ({len(idx_inv)} investigadas + {len(idx_normais)} normais) "
-              f"| treino {len(treino)}")
+        for i in PROPORCOES:
+            idx_normais = [idx for fila in filas for idx in fila[:i]]
+            teste = base.loc[idx_inv + idx_normais].sample(frac=1, random_state=semente + i)
+            teste.to_csv(DADOS_TESTE / f"teste_1_{i}_r{r}.csv", index=False)
+            resumo.append({"repeticao": r, "semente": semente, "cenario": f"1:{i}",
+                           "teste": len(teste), "investigadas": len(idx_inv),
+                           "normais": len(idx_normais), "treino": len(treino)})
+        print(f"repetição {r} (semente {semente}) | treino {len(treino)} | "
+              + " | ".join(f"1:{i} {len(idx_inv) * (i + 1)}" for i in PROPORCOES))
 
     pd.DataFrame(resumo).to_csv(RESULTADOS_DETECCAO / "cenarios_resumo.csv", index=False)
     print(f"\nTreinos em {DADOS_TREINO}\nTestes em {DADOS_TESTE}")

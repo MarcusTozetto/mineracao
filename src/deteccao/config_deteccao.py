@@ -25,14 +25,31 @@ DIRETORIO_SAIDA = RESULTADOS_DETECCAO
 # ============================================================
 # Cada cenário = 1 base de treino + 1 base de teste.
 # No teste: 28 partidas investigadas e 28*i partidas normais (proporção 1:i).
-# Ajuste os nomes dos arquivos se os seus forem diferentes.
+#
+# REPETIÇÕES: o experimento inteiro roda N_REPETICOES vezes. Em cada repetição
+# as partidas normais do teste são sorteadas de novo (outra semente) e o
+# Isolation Forest usa outra semente. Assim dá para reportar média e desvio
+# padrão de cada métrica. (Rodar 5 vezes com a mesma semente daria desvio 0:
+# LOF e OCSVM são determinísticos.)
+# O treino é o mesmo para os 4 cenários de uma repetição: a base inteira sem
+# as investigadas e sem as normais do maior teste (1:4), que contém os menores.
 
-CENARIOS = {
-    "1_1": {"treino": "treino/treino1.csv", "teste": "teste/teste_1_1.csv", "rotulo": "1:1"},
-    "1_2": {"treino": "treino/treino2.csv", "teste": "teste/teste_1_2.csv", "rotulo": "1:2"},
-    "1_3": {"treino": "treino/treino3.csv", "teste": "teste/teste_1_3.csv", "rotulo": "1:3"},
-    "1_4": {"treino": "treino/treino4.csv", "teste": "teste/teste_1_4.csv", "rotulo": "1:4"},
-}
+PROPORCOES = [1, 2, 3, 4]
+N_REPETICOES = 5
+SEMENTES = [42, 43, 44, 45, 46]          # uma por repetição
+
+
+def cenarios_da_repeticao(r):
+    """Arquivos de treino e teste da repetição r (1 a N_REPETICOES)."""
+    return {
+        f"1_{i}": {"treino": f"treino/treino_r{r}.csv",
+                   "teste": f"teste/teste_1_{i}_r{r}.csv",
+                   "rotulo": f"1:{i}"}
+        for i in PROPORCOES
+    }
+
+
+CENARIOS = cenarios_da_repeticao(1)
 
 # Coluna do teste com o rótulo (1 = investigada, 0 = normal)
 COLUNA_ALVO = "investigada"
