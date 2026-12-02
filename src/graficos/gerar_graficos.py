@@ -9,6 +9,7 @@ Gráficos (PNG para os slides e PDF para o LaTeX), salvos em results/figures:
   6. fig_curvas_roc_pr        curvas ROC e precision-recall médias por cenário
   7. tabela_metricas          AUC, AP, precision@k e recall@k (média ± dp) em CSV e LaTeX
   8. fig_validacao_temporal   treino, validação e teste de cada fold da imputação
+  9. fig_ranking_<cen>_r<r>   partidas ordenadas pelo score de cada detector em um teste
 
 Uso:
   python main.py graficos
@@ -335,6 +336,33 @@ def grafico_validacao_temporal(saida):
     salvar(fig, saida, "fig_validacao_temporal")
 
 
+# ------------------------------------------------------------------ 9. ranking das partidas
+def grafico_ranking(saida, dir_det, cenario, repeticao):
+    """Barras com as partidas do teste ordenadas pelo score (normalizado em 0-1) de cada detector."""
+    fig, axs = plt.subplots(3, 1, figsize=(7.2, 5.6), sharey=True)
+    for ax, mod in zip(axs, ["IF", "OCSVM", "LOF"]):
+        d = pd.read_csv(dir_det / f"repeticao_{repeticao}" / "scores" / f"teste_{mod}_{cenario}.csv",
+                        usecols=["investigada", "anomalia_score"])
+        s = d.anomalia_score
+        d["score"] = (s - s.min()) / (s.max() - s.min())
+        d = d.sort_values("score", ascending=False).reset_index(drop=True)
+        cores = np.where(d.investigada == 1, CORES_DETECTOR["IF"], CINZA)
+        ax.bar(np.arange(len(d)), d.score, width=0.8, color=cores, lw=0)
+        n_top = int((d.investigada == 1).sum())
+        acertos = int(d.investigada.iloc[:n_top].sum())
+        ax.set_title(f"{NOMES_DETECTOR[mod]}: {acertos} das {n_top} primeiras são investigadas",
+                     loc="left", color=TEXTO)
+        ax.set_xlim(-0.8, len(d) - 0.2)
+        ax.set_xticks([])
+        ax.set_ylabel("Score")
+        limpar_eixos(ax)
+    axs[-1].set_xlabel("Partidas ordenadas pelo score de anomalia")
+    axs[0].legend(handles=[Patch(color=CORES_DETECTOR["IF"], label="Investigadas"),
+                           Patch(color=CINZA, label="Normais")],
+                  frameon=False, fontsize=8, loc="upper right")
+    salvar(fig, saida, f"fig_ranking_{cenario}_r{repeticao}")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--deteccao", type=Path, default=RESULTADOS_DETECCAO,
@@ -354,6 +382,7 @@ def main():
     grafico_curvas(args.saida, args.deteccao)
     tabela_metricas(args.saida, args.deteccao)
     grafico_validacao_temporal(args.saida)
+    grafico_ranking(args.saida, args.deteccao, args.cenario, args.repeticao)
 
 
 if __name__ == "__main__":
