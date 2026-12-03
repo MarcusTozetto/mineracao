@@ -65,7 +65,7 @@ def comparar(df, metrica, alpha):
 
 def tabela_resumo(df, saida):
     colunas = [("auc", "AUC"), ("top10_precisao", "P@10"), ("top10_revocacao", "R@10"),
-               ("top28_precisao", "P@28"), ("cliffs_delta", "$\\delta$ de Cliff")]
+               ("top28_precisao", "P@28"), ("cliffs_delta", "$\\delta$ Cliff")]
     fmt = lambda v: f"{v:.3f}".replace(".", ",")
     ordem_cen = sorted(df.cenario.unique(), key=lambda c: int(c.split(":")[1]))
     modelos = list(dict.fromkeys(df.modelo))
@@ -77,7 +77,7 @@ def tabela_resumo(df, saida):
            "P@$k$ e R@$k$ são a precisão e o recall entre as $k$ partidas de maior score; com $k = 28$, "
            "igual ao número de investigadas, as duas coincidem. MW indica em quantas rodadas o teste de "
            "Mann-Whitney unilateral foi significativo a 5\\%. Em negrito, a maior média de cada cenário.}",
-           "\\label{tab:detection}", "\\setlength{\\tabcolsep}{2.5pt}",
+           "\\label{tab:detection}", "\\setlength{\\tabcolsep}{1.6pt}",
            "\\begin{tabular}{ll" + "c" * len(colunas) + "c}", "\\toprule",
            "Cen. & Detector & " + " & ".join(n for _, n in colunas) + " & MW \\\\", "\\midrule"]
     linhas_csv = []
