@@ -8,6 +8,10 @@ Para cada métrica:
   - Wilcoxon pareado bilateral para cada par de detectores, com correção de Holm;
   - mediana das diferenças e número de blocos em que cada detector venceu.
 
+Também gera a tabela-resumo (média ± desvio padrão nas rodadas) por detector e cenário:
+AUC, Precision@10, Recall@10, Precision@28 (= Recall@28), delta de Cliff e quantas rodadas
+tiveram Mann-Whitney significativo, em CSV e LaTeX (tabela_resumo_deteccao.*).
+
 Uso:
   python -m src.deteccao.wilcoxon_resultados caminho/resultados_testes_estatisticos.csv
   python -m src.deteccao.wilcoxon_resultados tabela.csv --metricas auc top28_precisao --alpha 0.05
@@ -16,6 +20,7 @@ import argparse
 from itertools import combinations
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 from scipy.stats import friedmanchisquare, wilcoxon
 
@@ -57,6 +62,50 @@ def comparar(df, metrica, alpha):
     return res, fried, postos
 
 
+def tabela_resumo(df, saida):
+    colunas = [("auc", "AUC"), ("top10_precisao", "P@10"), ("top10_revocacao", "R@10"),
+               ("top28_precisao", "P@28"), ("cliffs_delta", "$\\delta$ de Cliff")]
+    fmt = lambda v: f"{v:.3f}".replace(".", ",")
+    ordem_cen = sorted(df.cenario.unique(), key=lambda c: int(c.split(":")[1]))
+    modelos = list(dict.fromkeys(df.modelo))
+    curto = {"Isolation Forest": "IF", "One-Class SVM": "OCSVM", "LOF": "LOF"}
+    n_rod = df.rodada.nunique()
+
+    tex = ["\\begin{table}[t]", "\\centering", "\\scriptsize",
+           f"\\caption{{Desempenho dos detectores por cenário (média $\\pm$ desvio padrão em {n_rod} rodadas). "
+           "P@$k$ e R@$k$ são a precisão e o recall entre as $k$ partidas de maior score; com $k = 28$, "
+           "igual ao número de investigadas, as duas coincidem. MW indica em quantas rodadas o teste de "
+           "Mann-Whitney unilateral foi significativo a 5\\%. Em negrito, a maior média de cada cenário.}",
+           "\\label{tab:detection}", "\\setlength{\\tabcolsep}{2.5pt}",
+           "\\begin{tabular}{ll" + "c" * len(colunas) + "c}", "\\toprule",
+           "Cen. & Detector & " + " & ".join(n for _, n in colunas) + " & MW \\\\", "\\midrule"]
+    linhas_csv = []
+    for i, cen in enumerate(ordem_cen):
+        bloco = df[df.cenario == cen]
+        medias = bloco.groupby("modelo")[[c for c, _ in colunas]].mean()
+        for r, mod in enumerate(modelos):
+            g = bloco[bloco.modelo == mod]
+            cel, linha = [], {"Cenário": cen, "Detector": mod}
+            for c, nome in colunas:
+                m, dp = g[c].mean(), g[c].std()
+                txt = fmt(m)
+                if np.isclose(m, medias[c].max()):
+                    txt = "\\textbf{" + txt + "}"
+                cel.append(f"{txt} $\\pm$ {fmt(dp)}")
+                linha[nome.replace("$\\delta$", "delta")] = f"{fmt(m)} ± {fmt(dp)}"
+            sig = int(g.significativo_5pct.astype(str).str.lower().eq("true").sum())
+            cel.append(f"{sig}/{len(g)}")
+            linha["MW significativo"] = f"{sig}/{len(g)}"
+            linhas_csv.append(linha)
+            tex.append((cen if r == 0 else "") + f" & {curto.get(mod, mod)} & " + " & ".join(cel) + " \\\\")
+        if i < len(ordem_cen) - 1:
+            tex.append("\\midrule")
+    tex += ["\\bottomrule", "\\end{tabular}", "\\end{table}"]
+    (saida / "tabela_resumo_deteccao.tex").write_text("\n".join(tex) + "\n", encoding="utf-8")
+    pd.DataFrame(linhas_csv).to_csv(saida / "tabela_resumo_deteccao.csv", index=False)
+    print(f"Tabela-resumo salva em {saida / 'tabela_resumo_deteccao.tex'} e .csv")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("tabela", type=Path)
@@ -80,6 +129,7 @@ def main():
                   f"vitórias {r.vitorias_a}-{r.vitorias_b} | W = {r.W:.1f}, p = {r.p:.4f}, p Holm = {r.p_holm:.4f}")
     saida = args.saida / "wilcoxon_resultados.csv"
     pd.concat(todos).to_csv(saida, index=False)
+    tabela_resumo(df, args.saida)
     print(f"\n* significativo após Holm (alpha = {args.alpha}). Salvo em {saida}")
 
 
