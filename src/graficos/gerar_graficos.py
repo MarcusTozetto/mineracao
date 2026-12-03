@@ -39,13 +39,12 @@ plt.rcParams.update({
     "xtick.color": "#666666", "ytick.color": "#666666",
 })
 TEXTO, CINZA, GRADE = "#191919", "#9c9c9c", "#e6e6e6"
-# imputação: cores antigas da apresentação parcial (MICE em vermelho, demais em cinza)
-CORES_IMPUTACAO = {"MICE": "#c4161c", "MissForest": "#4d4d4d", "KNN": "#7f7f7f",
-                   "GAIN": "#a6a6a6", "Mediana": "#bfbfbf"}
-MARCADORES_IMPUTACAO = {"MICE": "o", "MissForest": "s", "KNN": "^", "GAIN": "D", "Mediana": "v"}
+# imputação: cores antigas da apresentação parcial (paleta padrão do matplotlib)
+CORES_IMPUTACAO = {"MICE": "#1f77b4", "MissForest": "#ff7f0e", "KNN": "#2ca02c",
+                   "GAIN": "#d62728", "Mediana": "#9467bd"}
 CORES_DETECTOR = {"IF": "#257de0", "LOF": "#f47230", "OCSVM": "#00b894"}
 NOMES_DETECTOR = {"IF": "Isolation Forest", "LOF": "LOF", "OCSVM": "One-Class SVM"}
-CORES_FOLD = {"Treino": "#bfbfbf", "Validação": "#4d4d4d", "Teste": "#c4161c"}  # cores antigas
+CORES_FOLD = {"Treino": "#d9d9d9", "Validação": "#f47230", "Teste": "#257de0"}
 # investigadas x normais (cores padrão)
 COR_INVESTIGADA, COR_NORMAL = "#257de0", "#9c9c9c"
 CENARIOS = ["1:1", "1:2", "1:3", "1:4"]
@@ -71,7 +70,11 @@ def salvar(fig, saida, nome):
 
 # ------------------------------------------------------------------ 1. imputação
 def grafico_imputacao(saida):
-    fig, ax = plt.subplots(figsize=(5.2, 3.3))
+    """Tempo, RMSE e MAE médios de cada método por percentual de ausência (mesmo formato da apresentação parcial)."""
+    paineis = [("tempo_total", "Tempo médio de execução", "Tempo médio (s)"),
+               ("RMSE", "RMSE por percentual de dados ausentes", "RMSE"),
+               ("MAE", "MAE por percentual de dados ausentes", "MAE")]
+    fig, axs = plt.subplots(1, 3, figsize=(10.5, 3.3))
     for arquivo, nome in [("mice", "MICE"), ("missforest", "MissForest"), ("knn", "KNN"),
                           ("gain", "GAIN"), ("mediana", "Mediana")]:
         caminho = RESULTADOS_IMPUTACAO / f"resultados_{arquivo}_kfold.csv"
@@ -82,16 +85,17 @@ def grafico_imputacao(saida):
         if "mecanismo" not in d.columns:  # resultado do protocolo antigo (MCAR)
             print(f"  [aviso] {caminho.name} é do protocolo antigo; rode o experimento de novo")
             continue
-        g = d[d.variavel == "GERAL"].groupby("percentual").MAE.agg(["mean", "std"])
-        x, cor = g.index.values, CORES_IMPUTACAO[nome]
-        ax.fill_between(x, g["mean"] - g["std"], g["mean"] + g["std"], color=cor, alpha=0.12, lw=0)
-        ax.plot(x, g["mean"], "-", marker=MARCADORES_IMPUTACAO[nome], color=cor, lw=2.4 if nome == "MICE" else 1.6,
-                ms=5, mec="white", mew=0.8, label=nome, zorder=4 if nome == "MICE" else 3)
-    ax.set_xticks([10, 20, 30, 40], ["10%", "20%", "30%", "40%"])
-    ax.set_xlabel("Percentual de valores ocultados (MNAR)")
-    ax.set_ylabel("MAE (média ± dp, 10 folds)")
-    limpar_eixos(ax)
-    ax.legend(frameon=False, ncol=5, loc="upper center", bbox_to_anchor=(0.5, 1.13), fontsize=8.5)
+        g = d[d.variavel == "GERAL"].groupby("percentual")[[c for c, _, _ in paineis]].mean()
+        for ax, (col, _, _) in zip(axs, paineis):
+            ax.plot(g.index, g[col], "-o", color=CORES_IMPUTACAO[nome], lw=1.8, ms=4.5, label=nome)
+    for ax, (_, titulo, rotulo) in zip(axs, paineis):
+        ax.set_title(titulo, color=TEXTO)
+        ax.set_xlabel("Dados ausentes (%)")
+        ax.set_ylabel(rotulo)
+        ax.set_xticks([10, 20, 30, 40])
+        limpar_eixos(ax)
+        ax.grid(axis="x", color=GRADE, linewidth=0.6, zorder=0)
+        ax.legend(frameon=True, fontsize=7, framealpha=0.9)
     salvar(fig, saida, "fig_imputacao_mae")
 
 
