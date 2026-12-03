@@ -10,7 +10,8 @@ Para cada métrica:
 
 Também gera a tabela-resumo (média ± desvio padrão nas rodadas) por detector e cenário:
 AUC, Precision@10, Recall@10, Precision@28 (= Recall@28), delta de Cliff e quantas rodadas
-tiveram Mann-Whitney significativo, em CSV e LaTeX (tabela_resumo_deteccao.*).
+tiveram Mann-Whitney significativo, em CSV e LaTeX (tabela_resumo_deteccao.*), e o gráfico
+fig_deteccao_auc_p28 com AUC-ROC e Precision@28 por cenário.
 
 Uso:
   python -m src.deteccao.wilcoxon_resultados caminho/resultados_testes_estatisticos.csv
@@ -106,6 +107,40 @@ def tabela_resumo(df, saida):
     print(f"Tabela-resumo salva em {saida / 'tabela_resumo_deteccao.tex'} e .csv")
 
 
+def grafico_resumo(df, saida):
+    """AUC-ROC e Precision@28 (média ± dp nas rodadas) por cenário, a partir da tabela de resultados."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from src.graficos.gerar_graficos import CORES_DETECTOR, limpar_eixos, salvar
+    cores = {"Isolation Forest": CORES_DETECTOR["IF"], "LOF": CORES_DETECTOR["LOF"],
+             "One-Class SVM": CORES_DETECTOR["OCSVM"]}
+    cens = sorted(df.cenario.unique(), key=lambda c: int(c.split(":")[1]))
+    taxa = [1 / (1 + int(c.split(":")[1])) for c in cens]
+    n_rod = df.rodada.nunique()
+    fig, axs = plt.subplots(1, 2, figsize=(7.2, 3.0))
+    for ax, (col, titulo) in zip(axs, [("auc", "AUC-ROC"), ("top28_precisao", "Precision@28")]):
+        for k, mod in enumerate(["Isolation Forest", "LOF", "One-Class SVM"]):
+            g = df[df.modelo == mod].groupby("cenario")[col].agg(["mean", "std"]).reindex(cens)
+            ax.errorbar(np.arange(len(cens)) + (k - 1) * 0.18, g["mean"], yerr=g["std"], fmt="o",
+                        color=cores[mod], ms=6, mec="white", mew=1, elinewidth=1.5, label=mod, zorder=3)
+        if col == "auc":
+            ax.axhline(0.5, color="#666666", ls="--", lw=1)
+            ax.text(len(cens) - 0.55, 0.505, "aleatório", color="#666666", ha="right", va="bottom", fontsize=8)
+            ax.set_ylim(0.4, 0.75)
+        else:
+            ax.plot(np.arange(len(cens)), taxa, "_", color="#666666", ms=22, mew=1.5, zorder=2)
+            ax.text(len(cens) - 0.7, taxa[-1], "taxa de\ninvestigadas", color="#666666", fontsize=8, va="center")
+            ax.set_ylim(0.1, 0.8)
+        ax.set_xticks(range(len(cens)), cens)
+        ax.set_xlim(-0.5, len(cens) - 0.1)
+        ax.set_xlabel("Cenário (investigadas : normais)")
+        ax.set_title(f"{titulo} (média ± dp, {n_rod} rodadas)")
+        limpar_eixos(ax)
+    axs[0].legend(frameon=False, loc="lower left", fontsize=8)
+    salvar(fig, saida, "fig_deteccao_auc_p28")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("tabela", type=Path)
@@ -130,6 +165,7 @@ def main():
     saida = args.saida / "wilcoxon_resultados.csv"
     pd.concat(todos).to_csv(saida, index=False)
     tabela_resumo(df, args.saida)
+    grafico_resumo(df, args.saida)
     print(f"\n* significativo após Holm (alpha = {args.alpha}). Salvo em {saida}")
 
 
