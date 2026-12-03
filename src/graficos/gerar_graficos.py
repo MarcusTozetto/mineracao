@@ -39,13 +39,15 @@ plt.rcParams.update({
     "xtick.color": "#666666", "ytick.color": "#666666",
 })
 TEXTO, CINZA, GRADE = "#191919", "#9c9c9c", "#e6e6e6"
-CORES_IMPUTACAO = {"MICE": "#257de0", "MissForest": "#f47230", "KNN": "#f2a600",
-                   "GAIN": "#00b894", "Mediana": "#6a4ce2"}
+# imputação: cores antigas da apresentação parcial (MICE em vermelho, demais em cinza)
+CORES_IMPUTACAO = {"MICE": "#c4161c", "MissForest": "#4d4d4d", "KNN": "#7f7f7f",
+                   "GAIN": "#a6a6a6", "Mediana": "#bfbfbf"}
+MARCADORES_IMPUTACAO = {"MICE": "o", "MissForest": "s", "KNN": "^", "GAIN": "D", "Mediana": "v"}
 CORES_DETECTOR = {"IF": "#257de0", "LOF": "#f47230", "OCSVM": "#00b894"}
 NOMES_DETECTOR = {"IF": "Isolation Forest", "LOF": "LOF", "OCSVM": "One-Class SVM"}
-CORES_FOLD = {"Treino": "#d9d9d9", "Validação": "#f47230", "Teste": "#257de0"}
-# investigadas x normais (mesmas cores dos slides)
-COR_INVESTIGADA, COR_NORMAL = "#d93c3d", "#40a941"
+CORES_FOLD = {"Treino": "#bfbfbf", "Validação": "#4d4d4d", "Teste": "#c4161c"}  # cores antigas
+# investigadas x normais (cores padrão)
+COR_INVESTIGADA, COR_NORMAL = "#257de0", "#9c9c9c"
 CENARIOS = ["1:1", "1:2", "1:3", "1:4"]
 
 # separador decimal com vírgula
@@ -83,7 +85,8 @@ def grafico_imputacao(saida):
         g = d[d.variavel == "GERAL"].groupby("percentual").MAE.agg(["mean", "std"])
         x, cor = g.index.values, CORES_IMPUTACAO[nome]
         ax.fill_between(x, g["mean"] - g["std"], g["mean"] + g["std"], color=cor, alpha=0.12, lw=0)
-        ax.plot(x, g["mean"], "-o", color=cor, lw=2, ms=5, mec="white", mew=1, label=nome, zorder=3)
+        ax.plot(x, g["mean"], "-", marker=MARCADORES_IMPUTACAO[nome], color=cor, lw=2.4 if nome == "MICE" else 1.6,
+                ms=5, mec="white", mew=0.8, label=nome, zorder=4 if nome == "MICE" else 3)
     ax.set_xticks([10, 20, 30, 40], ["10%", "20%", "30%", "40%"])
     ax.set_xlabel("Percentual de valores ocultados (MNAR)")
     ax.set_ylabel("MAE (média ± dp, 10 folds)")
@@ -364,8 +367,8 @@ def grafico_ranking(saida, dir_det, cenario, repeticao):
         ax.set_ylabel("Score")
         limpar_eixos(ax)
     axs[-1].set_xlabel("Partidas ordenadas pelo score de anomalia")
-    axs[0].legend(handles=[Patch(color=COR_INVESTIGADA, label="Partidas investigadas"),
-                           Patch(color=COR_NORMAL, label="Partidas não investigadas")],
+    axs[0].legend(handles=[Patch(color=COR_INVESTIGADA, label="Investigadas"),
+                           Patch(color=COR_NORMAL, label="Normais")],
                   frameon=False, fontsize=8, loc="upper right")
     salvar(fig, saida, f"fig_ranking_{cenario}_r{repeticao}")
 
@@ -435,8 +438,8 @@ def grafico_ranking_cenarios(saida, dir_det, repeticao):
             ax.set_ylabel("Score")
         for ax in axs[1, :]:
             ax.set_xlabel("Partidas ordenadas pelo score", fontsize=8)
-        axs[0, 1].legend(handles=[Patch(color=COR_INVESTIGADA, label="Partidas investigadas"),
-                                  Patch(color=COR_NORMAL, label="Partidas não investigadas")],
+        axs[0, 1].legend(handles=[Patch(color=COR_INVESTIGADA, label="Investigadas"),
+                                  Patch(color=COR_NORMAL, label="Normais")],
                          frameon=False, fontsize=7.5, loc="upper right")
         fig.suptitle({"LOF": "Local Outlier Factor"}.get(mod, NOMES_DETECTOR[mod]), x=0.02, ha="left", fontsize=10, color=TEXTO)
         salvar(fig, saida, f"fig_ranking_{mod}_r{repeticao}")
