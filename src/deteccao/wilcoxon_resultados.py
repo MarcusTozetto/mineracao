@@ -168,6 +168,36 @@ def localizar_tabela(caminho):
                      "ou passe o caminho completo entre aspas.")
 
 
+def tabela_precision_recall(df, saida):
+    """Tabela do artigo: Precision@k, Recall@k (k = 5, 10, 20, 28) e AUC-ROC por modelo e cenário,
+    em média ± desvio padrão nas rodadas, no formato definido pela dupla (tab:resultados)."""
+    fmt = lambda m, d: f"{m:.3f} $\\pm$ {d:.3f}".replace(".", ",")
+    ks = [5, 10, 20, 28]
+    cens = sorted(df.cenario.unique(), key=lambda c: int(c.split(":")[1]))
+    modelos = [("LOF", "LOF"), ("One-Class SVM", "OCSVM"), ("Isolation Forest", "IF")]
+    t = [r"\begin{table*}[htbp]", r"\centering",
+         r"\caption{Precision@$k$, Recall@$k$ e AUC-ROC por modelo e cenário (média $\pm$ desvio padrão em "
+         f"{df.rodada.nunique()} rodadas).}}",
+         r"\label{tab:resultados}", r"\resizebox{\textwidth}{!}{%",
+         r"\begin{tabular}{|l|l|c|c|c|c|c|c|c|c|c|}", r"\hline",
+         r"\multirow{2}{*}{\textbf{Modelo}} &", r"\multirow{2}{*}{\textbf{Cenário}} &",
+         r"\multicolumn{4}{c|}{\textbf{Precision@$k$}} &", r"\multicolumn{4}{c|}{\textbf{Recall@$k$}} &",
+         r"\multirow{2}{*}{\textbf{AUC-ROC}} \\", r"\cline{3-10}",
+         r" & & $k=5$ & $k=10$ & $k=20$ & $k=28$", r" & $k=5$ & $k=10$ & $k=20$ & $k=28$ & \\", r"\hline"]
+    for nome, curto in modelos:
+        t.append(rf"\multirow{{{len(cens)}}}{{*}}{{{curto}}}")
+        for i, cen in enumerate(cens):
+            g = df[(df.modelo == nome) & (df.cenario == cen)]
+            cel = [fmt(g[f"top{k}_precisao"].mean(), g[f"top{k}_precisao"].std()) for k in ks]
+            cel += [fmt(g[f"top{k}_revocacao"].mean(), g[f"top{k}_revocacao"].std()) for k in ks]
+            cel.append(fmt(g["auc"].mean(), g["auc"].std()))
+            t.append(f" & {cen} & " + " & ".join(cel) + r" \\")
+            t.append(r"\cline{2-11}" if i < len(cens) - 1 else r"\hline")
+    t += [r"\end{tabular}%", "}", r"\end{table*}"]
+    (saida / "tabela_resultados.tex").write_text("\n".join(t) + "\n", encoding="utf-8")
+    print(f"Tabela do artigo salva em {saida / 'tabela_resultados.tex'}")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("tabela", type=Path, nargs="?", default=None,
@@ -196,6 +226,7 @@ def main():
     saida = args.saida / "wilcoxon_resultados.csv"
     pd.concat(todos).to_csv(saida, index=False)
     tabela_resumo(df, args.saida)
+    tabela_precision_recall(df, args.saida)
     grafico_resumo(df, args.saida)
     print(f"\n* significativo após Holm (alpha = {args.alpha}). Salvo em {saida}")
 
