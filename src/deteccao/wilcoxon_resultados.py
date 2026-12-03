@@ -14,6 +14,7 @@ tiveram Mann-Whitney significativo, em CSV e LaTeX (tabela_resumo_deteccao.*), e
 fig_deteccao_auc_p28 com AUC-ROC e Precision@28 por cenário.
 
 Uso:
+  python -m src.deteccao.wilcoxon_resultados            (procura a tabela sozinho)
   python -m src.deteccao.wilcoxon_resultados caminho/resultados_testes_estatisticos.csv
   python -m src.deteccao.wilcoxon_resultados tabela.csv --metricas auc top28_precisao --alpha 0.05
 """
@@ -141,15 +142,45 @@ def grafico_resumo(df, saida):
     salvar(fig, saida, "fig_deteccao_auc_p28")
 
 
+NOME_PADRAO = "resultados_testes_estatisticos.csv"
+
+
+def localizar_tabela(caminho):
+    """Usa o caminho dado ou procura a tabela nos lugares mais comuns."""
+    if caminho is not None:
+        caminho = Path(caminho).expanduser()
+        if caminho.exists():
+            return caminho
+        raise SystemExit(f"Arquivo não encontrado: {caminho}")
+    raiz = Path(__file__).resolve().parents[2]
+    casa = Path.home()
+    candidatos = [RESULTADOS_DETECCAO / NOME_PADRAO, raiz / NOME_PADRAO, casa / "Downloads" / NOME_PADRAO,
+                  casa / "Área de trabalho" / NOME_PADRAO, casa / "Desktop" / NOME_PADRAO]
+    for c in candidatos:
+        if c.exists():
+            return c
+    for pasta in (casa / "Downloads", casa / "Área de trabalho", casa / "Desktop", raiz):
+        if pasta.exists():
+            achados = sorted(pasta.rglob(NOME_PADRAO))
+            if achados:
+                return achados[0]
+    raise SystemExit(f"Não encontrei {NOME_PADRAO}. Copie o arquivo para {RESULTADOS_DETECCAO} "
+                     "ou passe o caminho completo entre aspas.")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("tabela", type=Path)
+    p.add_argument("tabela", type=Path, nargs="?", default=None,
+                   help="caminho da tabela; se omitido, procura resultados_testes_estatisticos.csv "
+                        "em results/deteccao, na pasta do projeto, em Downloads e na Área de trabalho")
     p.add_argument("--metricas", nargs="+", default=["auc", "top10_precisao", "top28_precisao"])
     p.add_argument("--alpha", type=float, default=0.05)
     p.add_argument("--saida", type=Path, default=RESULTADOS_DETECCAO)
     args, _ = p.parse_known_args()
     args.saida.mkdir(parents=True, exist_ok=True)
 
+    args.tabela = localizar_tabela(args.tabela)
+    print(f"Lendo {args.tabela}")
     df = pd.read_csv(args.tabela)
     todos = []
     for metrica in args.metricas:
